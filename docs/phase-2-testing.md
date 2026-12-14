@@ -25,6 +25,15 @@ design), not through the public API.
 7. Open `/admin/login?next=https://evil.example` and
    `/admin/login?next=//evil.example`, log in, and confirm you land on `/admin`,
    never off-site.
+8. **Return path preservation**: Open `/admin/login?next=/admin/properties`, log in,
+   and confirm you land on `/admin/properties`, not `/admin`.
+9. **Unsafe next URLs**: Open `/admin/login?next=/adminfoo`, `?next=https://evil.example`,
+   `?next=//evil.example`, `?next=/admin\\evil` and confirm all end on `/admin`.
+10. **Agent query failure simulation**: Log in, then go offline in DevTools
+    (disable network) and refresh. Confirm the "Couldn't load your account" screen
+    with Retry and Sign out buttons appears, not the "No access" screen.
+11. After the error screen, restore network and click Retry; confirm you land on
+    `/admin` and the dashboard shows.
 
 ## What to expect
 
@@ -33,3 +42,5 @@ design), not through the public API.
   access control.
 - Signing out calls `supabase.auth.signOut()` and clears the TanStack Query
   cache, so agent data does not linger.
+- The "No access" screen only appears when the agent query succeeded and the
+  agent is missing or inactive. An error from the query shows the error screen.
