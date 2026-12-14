@@ -2,7 +2,9 @@
 
 Property listing website for a real estate agent in the Philippines. Built with React, TypeScript, Vite, Tailwind CSS, and Supabase.
 
-This repository currently contains the Phase 0 foundation only: project scaffold, tooling, Supabase client, and deployment config. No product features yet.
+This repository contains the project scaffold, the Supabase schema with RLS,
+and a protected admin shell (login, guard, and empty dashboard). Property
+management is not built yet.
 
 ## Setup
 
