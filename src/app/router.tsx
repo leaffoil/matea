@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router-dom'
+import { AdminRoute } from '@/app/admin-route'
 
 export const router = createBrowserRouter([
   {
@@ -9,5 +10,9 @@ export const router = createBrowserRouter([
         <p className="text-slate-600">Property listings coming soon.</p>
       </main>
     ),
+  },
+  {
+    path: '/admin/*',
+    element: <AdminRoute />,
   },
 ])

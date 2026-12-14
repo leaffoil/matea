@@ -77,26 +77,27 @@ insert into public.agents (id, user_id, slug, full_name, phone) values
    'rls-check-other', 'Fake Other Agent', '0000000000');
 
 insert into public.properties
-  (id, agent_id, slug, title, listing_type, property_type, status, price, city)
+  (id, agent_id, slug, title, listing_type, property_type, status, price,
+   price_period, city)
 values
   ('d0000000-0000-0000-0000-000000000001',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-draft', 'Fake Draft',
-   'sale', 'house_and_lot', 'draft', 1000000, 'Fake City'),
+   'sale', 'house_and_lot', 'draft', 1000000, null, 'Fake City'),
   ('a0000000-0000-0000-0000-000000000001',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-active', 'Fake Active',
-   'sale', 'house_and_lot', 'active', 1000000, 'Fake City'),
+   'sale', 'house_and_lot', 'active', 1000000, null, 'Fake City'),
   ('a0000000-0000-0000-0000-000000000002',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-reserved', 'Fake Reserved',
-   'sale', 'house_and_lot', 'reserved', 1000000, 'Fake City'),
+   'sale', 'house_and_lot', 'reserved', 1000000, null, 'Fake City'),
   ('a0000000-0000-0000-0000-000000000003',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-sold', 'Fake Sold',
-   'sale', 'house_and_lot', 'sold', 1000000, 'Fake City'),
+   'sale', 'house_and_lot', 'sold', 1000000, null, 'Fake City'),
   ('a0000000-0000-0000-0000-000000000004',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-rented', 'Fake Rented',
-   'rent', 'house_and_lot', 'rented', 1000000, 'Fake City'),
+   'rent', 'house_and_lot', 'rented', 1000000, 'monthly', 'Fake City'),
   ('a0000000-0000-0000-0000-000000000005',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-archived', 'Fake Archived',
-   'sale', 'house_and_lot', 'archived', 1000000, 'Fake City');
+   'sale', 'house_and_lot', 'archived', 1000000, null, 'Fake City');
 
 insert into public.property_images (id, property_id, storage_path, is_cover) values
   ('10000000-0000-0000-0000-000000000001',
@@ -137,6 +138,17 @@ select rls_check.expect(
   (select count(*) from public.properties
     where status in ('draft', 'archived')) = 0,
   'anon never sees draft or archived properties'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images) = 1,
+  'anon sees exactly the active property image'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'd0000000-0000-0000-0000-000000000001') = 0,
+  'anon sees zero draft-property images'
 );
 
 -- 2. Anon cannot read inquiries or agents.user_id ----------------------------
@@ -219,6 +231,12 @@ select rls_check.expect(
 );
 
 select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'd0000000-0000-0000-0000-000000000001') = 1,
+  'owner sees the draft property image'
+);
+
+select rls_check.expect(
   (select count(*) from public.inquiries) = 2,
   'owner sees their own inquiries (existing + anon test insert)'
 );
@@ -288,6 +306,12 @@ select rls_check.expect_error(
   'non-owner cannot insert an image for another agent property'
 );
 
+select rls_check.expect_error(
+  $$delete from public.inquiries
+    where id = 'e0000000-0000-0000-0000-000000000001'$$,
+  'authenticated users cannot DELETE inquiries'
+);
+
 -- 6. Owner delete rules ------------------------------------------------------
 
 set local request.jwt.claims =
@@ -307,6 +331,45 @@ select rls_check.expect_affected(
   'owner cannot delete a non-draft property'
 );
 
+select rls_check.expect_affected(
+  $$update public.inquiries set status = 'contacted'
+    where id = 'e0000000-0000-0000-0000-000000000001'$$,
+  1,
+  'owner can update inquiries.status'
+);
+
+select rls_check.expect_error(
+  $$update public.inquiries set name = 'Hacked'
+    where id = 'e0000000-0000-0000-0000-000000000001'$$,
+  'owner cannot update other inquiry columns'
+);
+
+select rls_check.expect_error(
+  $$update public.agents set slug = 'rls-check-hacked'
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  'owner cannot update agents.slug'
+);
+
+select rls_check.expect_error(
+  $$update public.agents set is_active = false
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  'owner cannot update agents.is_active'
+);
+
+select rls_check.expect_error(
+  $$update public.agents
+    set user_id = '22222222-2222-2222-2222-222222222222'
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  'owner cannot update agents.user_id'
+);
+
+select rls_check.expect_affected(
+  $$update public.agents set bio = 'Fake bio'
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  1,
+  'owner can update agents.bio'
+);
+
 -- 7. Ownership cannot be transferred -----------------------------------------
 
 select rls_check.expect_error(
@@ -323,6 +386,53 @@ select rls_check.expect(
     where id = 'a0000000-0000-0000-0000-000000000002')
     = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
   'property ownership is unchanged after the rejected update'
+);
+
+-- 8. Price-period check and storage policies ---------------------------------
+
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, price)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-rent-no-period',
+       'Fake Rent', 'rent', 'house_and_lot', 1000000)$$,
+  'rent property without price_period is rejected'
+);
+
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, price, price_period)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-sale-with-period',
+       'Fake Sale', 'sale', 'house_and_lot', 1000000, 'monthly')$$,
+  'sale property with a price_period is rejected'
+);
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+insert into storage.objects (bucket_id, name)
+values (
+  'property-images',
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/x.jpg'
+);
+
+select rls_check.expect_error(
+  $$insert into storage.objects (bucket_id, name)
+    values
+      ('property-images',
+       'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/99999999-9999-9999-9999-999999999999/x.jpg')$$,
+  'owner cannot insert into another agent storage folder'
+);
+
+reset role;
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/x.jpg') = 1,
+  'owner storage insert succeeded (and is rolled back later)'
 );
 
 rollback;
