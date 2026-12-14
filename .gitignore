@@ -1,0 +1,32 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+dist-ssr
+
+# Environment files (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel
+
+# Supabase CLI
+supabase/.temp
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Editor folders
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.swp
+
+# OS files
+.DS_Store
+Thumbs.db
