@@ -6,7 +6,7 @@ This repository currently contains the Phase 0 foundation only: project scaffold
 
 ## Setup
 
-Requires Node.js 26.15+ and npm.
+Requires Node.js 22+ and npm.
 
 ```bash
 npm install
