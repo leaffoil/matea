@@ -1,0 +1,328 @@
+-- RLS verification for the Phase 1 schema.
+--
+-- Paste this whole file into the Supabase SQL editor (or run it with
+-- `supabase db query --file supabase/tests/rls_check.sql --remote`). It opens a
+-- transaction, builds fake fixtures, asserts the policies, and rolls everything
+-- back. No real names, emails, phone numbers, or license numbers are used, and
+-- nothing persists after ROLLBACK.
+--
+-- Expected output: a list of PASS notices. Any broken assertion raises an
+-- exception and aborts the transaction.
+
+begin;
+
+create schema rls_check;
+grant usage on schema rls_check to anon, authenticated;
+
+create function rls_check.expect(condition boolean, message text)
+returns void
+language plpgsql
+as $$
+begin
+  if condition is not true then
+    raise exception 'FAIL: %', message;
+  end if;
+  raise notice 'PASS: %', message;
+end;
+$$;
+
+create function rls_check.expect_error(statement text, message text)
+returns void
+language plpgsql
+as $$
+begin
+  begin
+    execute statement;
+  exception when others then
+    raise notice 'PASS: % (SQLSTATE %)', message, sqlstate;
+    return;
+  end;
+  raise exception 'FAIL: % (no error raised)', message;
+end;
+$$;
+
+create function rls_check.expect_affected(
+  statement text,
+  expected bigint,
+  message text
+)
+returns void
+language plpgsql
+as $$
+declare
+  actual bigint;
+begin
+  execute statement;
+  get diagnostics actual = row_count;
+  if actual is distinct from expected then
+    raise exception 'FAIL: % (expected % rows, got %)', message, expected, actual;
+  end if;
+  raise notice 'PASS: %', message;
+end;
+$$;
+
+-- Fixtures ------------------------------------------------------------------
+-- Fake auth users. No passwords or real addresses.
+
+insert into auth.users (id, email) values
+  ('11111111-1111-1111-1111-111111111111', 'rls-check-owner@example.test'),
+  ('22222222-2222-2222-2222-222222222222', 'rls-check-other@example.test');
+
+insert into public.agents (id, user_id, slug, full_name, phone) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+   '11111111-1111-1111-1111-111111111111',
+   'rls-check-owner', 'Fake Owner Agent', '0000000000'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+   '22222222-2222-2222-2222-222222222222',
+   'rls-check-other', 'Fake Other Agent', '0000000000');
+
+insert into public.properties
+  (id, agent_id, slug, title, listing_type, property_type, status, price, city)
+values
+  ('d0000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-draft', 'Fake Draft',
+   'sale', 'house_and_lot', 'draft', 1000000, 'Fake City'),
+  ('a0000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-active', 'Fake Active',
+   'sale', 'house_and_lot', 'active', 1000000, 'Fake City'),
+  ('a0000000-0000-0000-0000-000000000002',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-reserved', 'Fake Reserved',
+   'sale', 'house_and_lot', 'reserved', 1000000, 'Fake City'),
+  ('a0000000-0000-0000-0000-000000000003',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-sold', 'Fake Sold',
+   'sale', 'house_and_lot', 'sold', 1000000, 'Fake City'),
+  ('a0000000-0000-0000-0000-000000000004',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-rented', 'Fake Rented',
+   'rent', 'house_and_lot', 'rented', 1000000, 'Fake City'),
+  ('a0000000-0000-0000-0000-000000000005',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-archived', 'Fake Archived',
+   'sale', 'house_and_lot', 'archived', 1000000, 'Fake City');
+
+insert into public.property_images (id, property_id, storage_path, is_cover) values
+  ('10000000-0000-0000-0000-000000000001',
+   'd0000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/draft.jpg',
+   true),
+  ('10000000-0000-0000-0000-000000000002',
+   'a0000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/active.jpg',
+   true);
+
+insert into public.inquiries
+  (id, property_id, agent_id, name, email, message, status)
+values
+  ('e0000000-0000-0000-0000-000000000001',
+   'a0000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+   'Fake Existing Buyer', 'rls-check-existing@example.test',
+   'Fake existing inquiry', 'new');
+
+-- 1. Anon property visibility ------------------------------------------------
+
+set local role anon;
+set local request.jwt.claims = '{"role":"anon"}';
+
+select rls_check.expect(
+  (select count(*) from public.properties) = 4,
+  'anon sees exactly the 4 public-status properties'
+);
+
+select rls_check.expect(
+  (select count(*) from public.properties
+    where status in ('active', 'reserved', 'sold', 'rented')) = 4,
+  'anon sees active, reserved, sold, and rented'
+);
+
+select rls_check.expect(
+  (select count(*) from public.properties
+    where status in ('draft', 'archived')) = 0,
+  'anon never sees draft or archived properties'
+);
+
+-- 2. Anon cannot read inquiries or agents.user_id ----------------------------
+
+select rls_check.expect_error(
+  'select 1 from public.inquiries limit 1',
+  'anon cannot SELECT inquiries'
+);
+
+select rls_check.expect_error(
+  'select user_id from public.agents limit 1',
+  'anon cannot SELECT agents.user_id'
+);
+
+-- 3. Anon inquiry inserts ----------------------------------------------------
+
+insert into public.inquiries
+  (property_id, agent_id, name, email, message, status)
+values
+  ('a0000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+   'Fake Valid Buyer', 'rls-check-buyer@example.test',
+   'Fake valid inquiry', 'new');
+
+select rls_check.expect_error(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('a0000000-0000-0000-0000-000000000001',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+       'Fake Bad Status', 'rls-check-bad-status@example.test',
+       'Fake inquiry', 'contacted')$$,
+  'anon cannot insert an inquiry with status other than new'
+);
+
+select rls_check.expect_error(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('a0000000-0000-0000-0000-000000000001',
+       'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+       'Fake Mismatch', 'rls-check-mismatch@example.test',
+       'Fake inquiry', 'new')$$,
+  'anon cannot insert an inquiry with a mismatched agent_id'
+);
+
+select rls_check.expect_error(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('d0000000-0000-0000-0000-000000000001',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+       'Fake Draft', 'rls-check-draft@example.test',
+       'Fake inquiry', 'new')$$,
+  'anon cannot insert an inquiry for a draft property'
+);
+
+reset role;
+
+select rls_check.expect(
+  (select count(*) from public.inquiries
+    where email = 'rls-check-buyer@example.test') = 1,
+  'anon valid inquiry was inserted (and is rolled back later)'
+);
+
+-- 4. Owner sees own drafts ---------------------------------------------------
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select rls_check.expect(
+  (select count(*) from public.properties where status = 'draft') = 1,
+  'owner sees their own draft'
+);
+
+select rls_check.expect(
+  (select count(*) from public.properties) = 6,
+  'owner sees all of their own properties'
+);
+
+select rls_check.expect(
+  (select count(*) from public.inquiries) = 2,
+  'owner sees their own inquiries (existing + anon test insert)'
+);
+
+set local request.jwt.claims =
+  '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+
+select rls_check.expect(
+  (select count(*) from public.properties where status = 'draft') = 0,
+  'a different authenticated user does not see the draft'
+);
+
+select rls_check.expect(
+  (select count(*) from public.properties) = 4,
+  'a different authenticated user only sees public-status properties'
+);
+
+select rls_check.expect(
+  (select count(*) from public.inquiries) = 0,
+  'a different authenticated user does not see the owner inquiries'
+);
+
+-- 5. Non-owner write access --------------------------------------------------
+
+select rls_check.expect_affected(
+  $$update public.properties set title = 'Hacked'
+    where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  0,
+  'non-owner cannot update another agent property'
+);
+
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  0,
+  'non-owner cannot delete another agent property'
+);
+
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, price)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-hacked',
+       'Fake Hacked', 'sale', 'house_and_lot', 1000000)$$,
+  'non-owner cannot insert a property for another agent'
+);
+
+select rls_check.expect_affected(
+  $$update public.property_images set alt_text = 'Hacked'
+    where id = '10000000-0000-0000-0000-000000000002'$$,
+  0,
+  'non-owner cannot update another agent property image'
+);
+
+select rls_check.expect_affected(
+  $$delete from public.property_images
+    where id = '10000000-0000-0000-0000-000000000002'$$,
+  0,
+  'non-owner cannot delete another agent property image'
+);
+
+select rls_check.expect_error(
+  $$insert into public.property_images (property_id, storage_path)
+    values
+      ('d0000000-0000-0000-0000-000000000001',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/hacked.jpg')$$,
+  'non-owner cannot insert an image for another agent property'
+);
+
+-- 6. Owner delete rules ------------------------------------------------------
+
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'd0000000-0000-0000-0000-000000000001'$$,
+  1,
+  'owner can delete their own draft'
+);
+
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  0,
+  'owner cannot delete a non-draft property'
+);
+
+-- 7. Ownership cannot be transferred -----------------------------------------
+
+select rls_check.expect_error(
+  $$update public.properties
+    set agent_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+    where id = 'a0000000-0000-0000-0000-000000000002'$$,
+  'owner cannot change a property agent_id'
+);
+
+reset role;
+
+select rls_check.expect(
+  (select agent_id from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000002')
+    = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  'property ownership is unchanged after the rejected update'
+);
+
+rollback;
