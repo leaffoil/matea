@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { useAuth } from './auth-context'
+import { safeNext } from './safe-next'
 
 const loginSchema = z.object({
   email: z.string().min(1, 'Enter your email').email('Enter a valid email address'),
@@ -11,12 +12,6 @@ const loginSchema = z.object({
 })
 
 type LoginValues = z.infer<typeof loginSchema>
-
-function safeNext(next: string | null) {
-  if (!next) return '/admin'
-  if (!next.startsWith('/admin') || next.startsWith('//')) return '/admin'
-  return next
-}
 
 export function LoginPage() {
   const { session, loading, signIn } = useAuth()
@@ -41,7 +36,8 @@ export function LoginPage() {
   }
 
   if (session) {
-    return <Navigate to="/admin" replace />
+    const next = safeNext(searchParams.get('next'))
+    return <Navigate to={next} replace />
   }
 
   const onSubmit = handleSubmit(async (values) => {
