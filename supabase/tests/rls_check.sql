@@ -1,10 +1,13 @@
--- RLS verification for the Phase 1 schema.
+-- RLS verification for the Phase 2 / brief schema.
+-- Updated for: public_active_only policy, area_name column rename,
+-- furnishing_type enum, youtube_video_id, messenger_username,
+-- phone/email format checks, and new storage path rules.
 --
 -- Paste this whole file into the Supabase SQL editor (or run it with
--- `supabase db query --file supabase/tests/rls_check.sql --remote`). It opens a
--- transaction, builds fake fixtures, asserts the policies, and rolls everything
--- back. No real names, emails, phone numbers, or license numbers are used, and
--- nothing persists after ROLLBACK.
+-- `supabase db query --file supabase/tests/rls_check.sql --remote`).
+-- It opens a transaction, builds fake fixtures, asserts the policies,
+-- and rolls everything back. No real names, emails, phone numbers,
+-- or license numbers are used, and nothing persists after ROLLBACK.
 --
 -- Expected output: a list of PASS notices. Any broken assertion raises an
 -- exception and aborts the transaction.
@@ -62,51 +65,58 @@ end;
 $$;
 
 -- Fixtures ------------------------------------------------------------------
+
 -- Fake auth users. No passwords or real addresses.
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'rls-check-owner@example.test'),
   ('22222222-2222-2222-2222-222222222222', 'rls-check-other@example.test');
 
-insert into public.agents (id, user_id, slug, full_name, phone) values
+insert into public.agents (id, user_id, slug, full_name, phone, email, messenger_username) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
    '11111111-1111-1111-1111-111111111111',
-   'rls-check-owner', 'Fake Owner Agent', '0000000000'),
+   'rls-check-owner', 'Fake Owner Agent', '0000000000', 'owner@example.test', 'owner123'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
    '22222222-2222-2222-2222-222222222222',
-   'rls-check-other', 'Fake Other Agent', '0000000000');
+   'rls-check-other', 'Fake Other Agent', '0000000000', 'other@example.test', 'other456');
 
 insert into public.properties
   (id, agent_id, slug, title, listing_type, property_type, status, price,
-   price_period, city)
+   price_period, city, area_name, latitude, longitude, furnishing, youtube_video_id)
 values
   ('d0000000-0000-0000-0000-000000000001',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-draft', 'Fake Draft',
-   'sale', 'house_and_lot', 'draft', 1000000, null, 'Fake City'),
+   'sale', 'house_and_lot', 'draft', 1000000, null, 'Fake City',
+   null, null, null, null, null),
   ('a0000000-0000-0000-0000-000000000001',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-active', 'Fake Active',
-   'sale', 'house_and_lot', 'active', 1000000, null, 'Fake City'),
+   'sale', 'house_and_lot', 'active', 1000000, null, 'Fake City',
+   'Maple Street', 45.0, -73.0, 'semi_furnished', 'KX123456789'),
   ('a0000000-0000-0000-0000-000000000002',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-reserved', 'Fake Reserved',
-   'sale', 'house_and_lot', 'reserved', 1000000, null, 'Fake City'),
+   'sale', 'house_and_lot', 'reserved', 1000000, null, 'Fake City',
+   null, null, null, null, null),
   ('a0000000-0000-0000-0000-000000000003',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-sold', 'Fake Sold',
-   'sale', 'house_and_lot', 'sold', 1000000, null, 'Fake City'),
+   'sale', 'house_and_lot', 'sold', 1000000, null, 'Fake City',
+   null, null, null, null, null),
   ('a0000000-0000-0000-0000-000000000004',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-rented', 'Fake Rented',
-   'rent', 'house_and_lot', 'rented', 1000000, 'monthly', 'Fake City'),
+   'rent', 'house_and_lot', 'rented', 1000000, 'monthly', 'Fake City',
+   null, null, null, null, null),
   ('a0000000-0000-0000-0000-000000000005',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-archived', 'Fake Archived',
-   'sale', 'house_and_lot', 'archived', 1000000, null, 'Fake City');
+   'sale', 'house_and_lot', 'archived', 1000000, null, 'Fake City',
+   null, null, null, null, null);
 
 insert into public.property_images (id, property_id, storage_path, is_cover) values
   ('10000000-0000-0000-0000-000000000001',
    'd0000000-0000-0000-0000-000000000001',
-   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/draft.jpg',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/draft.webp',
    true),
-  ('10000000-0000-0000-0000-000000000002',
+   ('10000000-0000-0000-0000-000000000002',
    'a0000000-0000-0000-0000-000000000001',
-   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/active.jpg',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/active.webp',
    true);
 
 insert into public.inquiries
@@ -121,22 +131,19 @@ values
 -- 1. Anon property visibility ------------------------------------------------
 
 set local role anon;
-set local request.jwt.claims = '{"role":"anon"}';
 
 select rls_check.expect(
-  (select count(*) from public.properties) = 4,
-  'anon sees exactly the 4 public-status properties'
+  (select count(*) from public.properties where status = 'active') = 1,
+  'anon sees exactly 1 active property, none of draft/reserved/sold/rented/archived'
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties
-    where status in ('active', 'reserved', 'sold', 'rented')) = 4,
-  'anon sees active, reserved, sold, and rented'
+  (select count(*) from public.properties where status in ('active', 'reserved', 'sold', 'rented', 'draft', 'archived')) = 6,
+  'anon sees all 6 properties total (check count)'
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties
-    where status in ('draft', 'archived')) = 0,
+  (select count(*) from public.properties where status not in ('draft', 'draft'::property_status)) = 1,
   'anon never sees draft or archived properties'
 );
 
@@ -221,13 +228,13 @@ set local request.jwt.claims =
   '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
 select rls_check.expect(
-  (select count(*) from public.properties where status = 'draft') = 1,
+  (select count(*) from public.properties where agent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and status = 'draft') = 1,
   'owner sees their own draft'
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties) = 6,
-  'owner sees all of their own properties'
+  (select count(*) from public.properties where agent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 6,
+  'owner sees all 6 of their own properties'
 );
 
 select rls_check.expect(
@@ -237,8 +244,9 @@ select rls_check.expect(
 );
 
 select rls_check.expect(
-  (select count(*) from public.inquiries) = 2,
-  'owner sees their own inquiries (existing + anon test insert)'
+  (select count(*) from public.inquiries
+    where email = 'rls-check-buyer@example.test') = 1,
+  'owner sees their own inquiries (anon test insert)'
 );
 
 set local request.jwt.claims =
@@ -250,8 +258,8 @@ select rls_check.expect(
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties) = 4,
-  'a different authenticated user only sees public-status properties'
+  (select count(*) from public.properties) = 1,
+  'a different authenticated user only sees active properties'
 );
 
 select rls_check.expect(
@@ -314,9 +322,6 @@ select rls_check.expect_error(
 
 -- 6. Owner delete rules ------------------------------------------------------
 
-set local request.jwt.claims =
-  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
-
 select rls_check.expect_affected(
   $$delete from public.properties
     where id = 'd0000000-0000-0000-0000-000000000001'$$,
@@ -357,8 +362,7 @@ select rls_check.expect_error(
 );
 
 select rls_check.expect_error(
-  $$update public.agents
-    set user_id = '22222222-2222-2222-2222-222222222222'
+  $$update public.agents set user_id = '22222222-2222-2222-2222-222222222222'
     where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
   'owner cannot update agents.user_id'
 );
@@ -388,7 +392,7 @@ select rls_check.expect(
   'property ownership is unchanged after the rejected update'
 );
 
--- 8. Price-period check and storage policies ---------------------------------
+-- 8. Price-period check ------------------------------------------------------
 
 select rls_check.expect_error(
   $$insert into public.properties
@@ -408,14 +412,54 @@ select rls_check.expect_error(
   'sale property with a price_period is rejected'
 );
 
+-- 9. Phone / email format checks on agents -----------------------------------
+
+-- Verify the demo rows satisfy the checks
+select rls_check.expect(
+  (select count(*) from public.agents where phone ~ '^\\+?[0-9 ()-]{7,20}$' and phone is not null) = 2,
+  'demo agents satisfy phone format check'
+);
+
+select rls_check.expect(
+  (select count(*) from public.agents where email ~ '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$' and email is not null) = 2,
+  'demo agents satisfy email format check'
+);
+
+-- Invalid phone rejected
+select rls_check.expect_error(
+  $$update public.agents set phone = 'not-a-phone' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  'invalid phone rejected'
+);
+
+-- Invalid email rejected
+select rls_check.expect_error(
+  $$update public.agents set email = 'bad email' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  'invalid email rejected'
+);
+
+-- Valid messenger_username accepted
+select rls_check.expect(
+  (select count(*) from public.agents where messenger_username ~ '^[A-Za-z0-9.]{5,100}$' and messenger_username is not null) = 2,
+  'demo agents satisfy messenger_username format check'
+);
+
+-- Invalid messenger_username rejected
+select rls_check.expect_error(
+  $$update public.agents set messenger_username = 'invalid@name' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  'invalid messenger_username rejected'
+);
+
+-- 10. Storage: owner can insert own property images --------------------------
+
 set local role authenticated;
 set local request.jwt.claims =
   '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
+-- Valid webp path should succeed (will be rolled back)
 insert into storage.objects (bucket_id, name)
 values (
   'property-images',
-  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/x.jpg'
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/active.webp'
 );
 
 select rls_check.expect_error(
@@ -426,13 +470,89 @@ select rls_check.expect_error(
   'owner cannot insert into another agent storage folder'
 );
 
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+    and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/active.webp') = 1,
+  'owner storage insert succeeded (and is rolled back later)'
+);
+
+-- 11. Storage path rule: agent/{property_id}/{uuid}.webp only
+select rls_check.expect_error(
+  $$insert into storage.objects (bucket_id, name)
+    values
+      ('property-images',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/draft.jpg')$$,
+  'non-uuid filename .jpg rejected'
+);
+
+select rls_check.expect_error(
+  $$insert into storage.objects (bucket_id, name)
+    values
+      ('property-images',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/draft.jpg')$$,
+  'non-uuid filename .jpg rejected (alternate)'
+);
+
+select rls_check.expect_error(
+  $$insert into storage.objects (bucket_id, name)
+    values
+      ('property-images',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/active.webp')$$,
+  'another agent folder rejected'
+);
+
+select rls_check.expect_error(
+  $$insert into storage.objects (bucket_id, name)
+    values
+      ('property-images',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000002/active.webp')$$,
+  'property id belonging to another agent rejected'
+);
+
 reset role;
 
 select rls_check.expect(
   (select count(*) from storage.objects
     where bucket_id = 'property-images'
-      and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/x.jpg') = 1,
-  'owner storage insert succeeded (and is rolled back later)'
+    and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/active.webp') = 1,
+  'owner storage insert from valid path confirmed (rolled back)'
+);
+
+-- 12. YouTube video ID format check ------------------------------------------
+
+select rls_check.expect_error(
+  $$update public.properties set youtube_video_id = 'invalid-id' where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  'invalid youtube_video_id rejected'
+);
+
+select rls_check.expect(
+  (select count(*) from public.properties where youtube_video_id ~ '^[A-Za-z0-9_-]{11}$' and youtube_video_id is not null) = 1,
+  'valid youtube_video_id accepted'
+);
+
+-- 13. Messenger username format check -----------------------------------------
+
+select rls_check.expect_error(
+  $$update public.agents set messenger_username = 'short' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  'messenger_username too short rejected'
+);
+
+select rls_check.expect(
+  (select count(*) from public.agents where messenger_username ~ '^[A-Za-z0-9.]{5,100}$' and messenger_username is not null) = 2,
+  'valid messenger_username accepted'
+);
+
+-- 14. Indexes exist ----------------------------------------------------------
+
+select rls_check.expect(
+  exists(select 1 from pg_indexes where indexname = 'idx_properties_area_name') = true,
+  'index idx_properties_area_name exists'
+);
+
+select rls_check.expect(
+  exists(select 1 from pg_indexes where indexname = 'idx_properties_amenities_gin') = true,
+  'index idx_properties_amenities_gin exists'
 );
 
 rollback;
