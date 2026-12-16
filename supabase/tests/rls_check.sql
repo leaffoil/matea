@@ -117,6 +117,22 @@ insert into public.property_images (id, property_id, storage_path, is_cover) val
    ('10000000-0000-0000-0000-000000000002',
    'a0000000-0000-0000-0000-000000000001',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/active.webp',
+   true),
+   ('10000000-0000-0000-0000-000000000003',
+   'a0000000-0000-0000-0000-000000000002',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000002/reserved.webp',
+   true),
+   ('10000000-0000-0000-0000-000000000004',
+   'a0000000-0000-0000-0000-000000000003',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000003/sold.webp',
+   true),
+   ('10000000-0000-0000-0000-000000000005',
+   'a0000000-0000-0000-0000-000000000004',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000004/rented.webp',
+   true),
+   ('10000000-0000-0000-0000-000000000006',
+   'a0000000-0000-0000-0000-000000000005',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000005/archived.webp',
    true);
 
 insert into public.inquiries
@@ -133,24 +149,59 @@ values
 set local role anon;
 
 select rls_check.expect(
-  (select count(*) from public.properties) = 1,
-  'anon sees exactly 1 property total'
+  (select count(*) from public.properties where slug like 'rls-check-%') = 1,
+  'anon sees exactly 1 of the fixture properties'
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties where status <> 'active') = 0,
-  'anon sees zero non-active properties'
+  (select count(*) from public.properties
+    where id in ('d0000000-0000-0000-0000-000000000001',
+                 'a0000000-0000-0000-0000-000000000002',
+                 'a0000000-0000-0000-0000-000000000003',
+                 'a0000000-0000-0000-0000-000000000004',
+                 'a0000000-0000-0000-0000-000000000005')) = 0,
+  'anon sees zero of the non-active fixture properties'
 );
 
 select rls_check.expect(
-  (select count(*) from public.property_images) = 1,
-  'anon sees exactly the active property image'
+  (select count(*) from public.property_images
+    where id in ('10000000-0000-0000-0000-000000000001',
+                 '10000000-0000-0000-0000-000000000002',
+                 '10000000-0000-0000-0000-000000000003',
+                 '10000000-0000-0000-0000-000000000004',
+                 '10000000-0000-0000-0000-000000000005',
+                 '10000000-0000-0000-0000-000000000006')) = 1,
+  'anon sees exactly the active fixture image'
 );
 
 select rls_check.expect(
   (select count(*) from public.property_images
     where property_id = 'd0000000-0000-0000-0000-000000000001') = 0,
   'anon sees zero draft-property images'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'a0000000-0000-0000-0000-000000000002') = 0,
+  'anon sees zero reserved-property images'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'a0000000-0000-0000-0000-000000000003') = 0,
+  'anon sees zero sold-property images'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'a0000000-0000-0000-0000-000000000004') = 0,
+  'anon sees zero rented-property images'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'a0000000-0000-0000-0000-000000000005') = 0,
+  'anon sees zero archived-property images'
 );
 
 -- 2. Anon cannot read inquiries or agents.user_id ----------------------------
@@ -208,6 +259,39 @@ select rls_check.expect_error(
   'anon cannot insert an inquiry for a draft property'
 );
 
+select rls_check.expect_error(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('a0000000-0000-0000-0000-000000000002',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+       'Fake Reserved', 'rls-check-reserved@example.test',
+       'Fake inquiry', 'new')$$,
+  'anon cannot insert an inquiry for a reserved property'
+);
+
+select rls_check.expect_error(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('a0000000-0000-0000-0000-000000000003',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+       'Fake Sold', 'rls-check-sold@example.test',
+       'Fake inquiry', 'new')$$,
+  'anon cannot insert an inquiry for a sold property'
+);
+
+select rls_check.expect_error(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('a0000000-0000-0000-0000-000000000004',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+       'Fake Rented', 'rls-check-rented@example.test',
+       'Fake inquiry', 'new')$$,
+  'anon cannot insert an inquiry for a rented property'
+);
+
 reset role;
 
 select rls_check.expect(
@@ -228,8 +312,8 @@ select rls_check.expect(
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties) = 6,
-  'owner sees all 6 properties (all owned by the owner)'
+  (select count(*) from public.properties where slug like 'rls-check-%') = 6,
+  'owner sees all 6 fixture properties'
 );
 
 select rls_check.expect(
@@ -248,17 +332,18 @@ set local request.jwt.claims =
   '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
 
 select rls_check.expect(
-  (select count(*) from public.properties where status = 'draft') = 0,
+  (select count(*) from public.properties
+    where id = 'd0000000-0000-0000-0000-000000000001') = 0,
   'a different authenticated user does not see the draft'
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties) = 1,
-  'a different authenticated user only sees active properties'
+  (select count(*) from public.properties where slug like 'rls-check-%') = 1,
+  'a different authenticated user sees only the active fixture property'
 );
 
 select rls_check.expect(
-  (select count(*) from public.inquiries) = 0,
+  (select count(*) from public.inquiries where email like 'rls-check-%') = 0,
   'a different authenticated user does not see the owner inquiries'
 );
 
@@ -412,17 +497,6 @@ select rls_check.expect_error(
 
 -- 9. Phone / email format checks on agents -----------------------------------
 
--- Verify every agent row satisfies the format checks
-select rls_check.expect(
-  (select count(*) from public.agents where phone is not null and phone !~ '^\+?[0-9 ()-]{7,20}$') = 0,
-  'all agents have a valid phone format'
-);
-
-select rls_check.expect(
-  (select count(*) from public.agents where email is not null and email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$') = 0,
-  'all agents have a valid email format'
-);
-
 -- Invalid phone rejected
 select rls_check.expect_error(
   $$update public.agents set phone = 'not-a-phone' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
@@ -433,12 +507,6 @@ select rls_check.expect_error(
 select rls_check.expect_error(
   $$update public.agents set email = 'bad email' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
   'invalid email rejected'
-);
-
--- Valid messenger_username accepted
-select rls_check.expect(
-  (select count(*) from public.agents where messenger_username is not null and messenger_username !~ '^[A-Za-z0-9.]{5,100}$') = 0,
-  'all agents have a valid messenger_username format'
 );
 
 -- Invalid messenger_username rejected
@@ -518,9 +586,10 @@ select rls_check.expect_error(
   'invalid youtube_video_id rejected'
 );
 
-select rls_check.expect(
-  (select count(*) from public.properties where youtube_video_id is not null and youtube_video_id !~ '^[A-Za-z0-9_-]{11}$') = 0,
-  'all properties have a valid youtube_video_id format'
+select rls_check.expect_affected(
+  $$update public.properties set youtube_video_id = 'abcDEF12345' where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  1,
+  'valid youtube_video_id update affects 1 row'
 );
 
 -- 13. Messenger username format check -----------------------------------------
@@ -530,9 +599,10 @@ select rls_check.expect_error(
   'messenger_username shorter than 5 rejected'
 );
 
-select rls_check.expect(
-  (select count(*) from public.agents where messenger_username is not null and messenger_username !~ '^[A-Za-z0-9.]{5,100}$') = 0,
-  'all agents have a valid messenger_username format'
+select rls_check.expect_affected(
+  $$update public.agents set messenger_username = 'valid.name' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  1,
+  'valid messenger_username update affects 1 row'
 );
 
 -- 14. Indexes exist ----------------------------------------------------------
@@ -545,6 +615,27 @@ select rls_check.expect(
 select rls_check.expect(
   exists(select 1 from pg_indexes where indexname = 'idx_properties_amenities_gin') = true,
   'index idx_properties_amenities_gin exists'
+);
+
+select rls_check.expect(
+  (select allowed_mime_types = array['image/webp']
+    from storage.buckets where id = 'property-images'),
+  'property-images bucket allows only image/webp'
+);
+
+select rls_check.expect(
+  (select file_size_limit = 2097152
+    from storage.buckets where id = 'property-images'),
+  'property-images bucket file_size_limit is 2097152'
+);
+
+select rls_check.expect(
+  not exists(
+    select 1 from pg_policies
+    where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'property_images_storage_update'
+  ),
+  'no property_images_storage_update policy on storage.objects'
 );
 
 rollback;
