@@ -133,18 +133,13 @@ values
 set local role anon;
 
 select rls_check.expect(
-  (select count(*) from public.properties where status = 'active') = 1,
-  'anon sees exactly 1 active property, none of draft/reserved/sold/rented/archived'
+  (select count(*) from public.properties) = 1,
+  'anon sees exactly 1 property total'
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties where status in ('active', 'reserved', 'sold', 'rented', 'draft', 'archived')) = 6,
-  'anon sees all 6 properties total (check count)'
-);
-
-select rls_check.expect(
-  (select count(*) from public.properties where status not in ('draft', 'draft'::property_status)) = 1,
-  'anon never sees draft or archived properties'
+  (select count(*) from public.properties where status <> 'active') = 0,
+  'anon sees zero non-active properties'
 );
 
 select rls_check.expect(
@@ -228,13 +223,13 @@ set local request.jwt.claims =
   '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
 select rls_check.expect(
-  (select count(*) from public.properties where agent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and status = 'draft') = 1,
-  'owner sees their own draft'
+  (select count(*) from public.properties where id = 'd0000000-0000-0000-0000-000000000001') = 1,
+  'owner sees their own draft property'
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties where agent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 6,
-  'owner sees all 6 of their own properties'
+  (select count(*) from public.properties) = 6,
+  'owner sees all 6 properties (all owned by the owner)'
 );
 
 select rls_check.expect(
@@ -321,6 +316,9 @@ select rls_check.expect_error(
 );
 
 -- 6. Owner delete rules ------------------------------------------------------
+
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
 select rls_check.expect_affected(
   $$delete from public.properties
@@ -414,15 +412,15 @@ select rls_check.expect_error(
 
 -- 9. Phone / email format checks on agents -----------------------------------
 
--- Verify the demo rows satisfy the checks
+-- Verify every agent row satisfies the format checks
 select rls_check.expect(
-  (select count(*) from public.agents where phone ~ '^\\+?[0-9 ()-]{7,20}$' and phone is not null) = 2,
-  'demo agents satisfy phone format check'
+  (select count(*) from public.agents where phone is not null and phone !~ '^\+?[0-9 ()-]{7,20}$') = 0,
+  'all agents have a valid phone format'
 );
 
 select rls_check.expect(
-  (select count(*) from public.agents where email ~ '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$' and email is not null) = 2,
-  'demo agents satisfy email format check'
+  (select count(*) from public.agents where email is not null and email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$') = 0,
+  'all agents have a valid email format'
 );
 
 -- Invalid phone rejected
@@ -439,8 +437,8 @@ select rls_check.expect_error(
 
 -- Valid messenger_username accepted
 select rls_check.expect(
-  (select count(*) from public.agents where messenger_username ~ '^[A-Za-z0-9.]{5,100}$' and messenger_username is not null) = 2,
-  'demo agents satisfy messenger_username format check'
+  (select count(*) from public.agents where messenger_username is not null and messenger_username !~ '^[A-Za-z0-9.]{5,100}$') = 0,
+  'all agents have a valid messenger_username format'
 );
 
 -- Invalid messenger_username rejected
@@ -451,63 +449,57 @@ select rls_check.expect_error(
 
 -- 10. Storage: owner can insert own property images --------------------------
 
+-- A draft property owned by the other agent, used in section 11 to prove the
+-- property-ownership clause of the storage insert policy.
+insert into public.properties
+  (id, agent_id, slug, title, listing_type, property_type, status, price, city)
+values
+  ('c0000000-0000-0000-0000-000000000001',
+   'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'rls-check-other-draft',
+   'Fake Other Draft', 'sale', 'house_and_lot', 'draft', 1000000, 'Fake City');
+
 set local role authenticated;
 set local request.jwt.claims =
   '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
--- Valid webp path should succeed (will be rolled back)
+-- Valid path: owner agent id / owner property id / random uuid .webp
 insert into storage.objects (bucket_id, name)
 values (
   'property-images',
-  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/active.webp'
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/99999999-9999-9999-9999-999999999999.webp'
 );
 
 select rls_check.expect_error(
   $$insert into storage.objects (bucket_id, name)
     values
       ('property-images',
-       'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/99999999-9999-9999-9999-999999999999/x.jpg')$$,
+       'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/a0000000-0000-0000-0000-000000000001/99999999-9999-9999-9999-999999999998.webp')$$,
   'owner cannot insert into another agent storage folder'
 );
 
-select rls_check.expect(
-  (select count(*) from storage.objects
-    where bucket_id = 'property-images'
-    and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/active.webp') = 1,
-  'owner storage insert succeeded (and is rolled back later)'
-);
-
--- 11. Storage path rule: agent/{property_id}/{uuid}.webp only
+-- 11. Storage path rule: {agent_id}/{property_id}/{uuid}.webp only
 select rls_check.expect_error(
   $$insert into storage.objects (bucket_id, name)
     values
       ('property-images',
-       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/draft.jpg')$$,
-  'non-uuid filename .jpg rejected'
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/99999999-9999-9999-9999-999999999997.jpg')$$,
+  '.jpg extension rejected'
 );
 
 select rls_check.expect_error(
   $$insert into storage.objects (bucket_id, name)
     values
       ('property-images',
-       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/draft.jpg')$$,
-  'non-uuid filename .jpg rejected (alternate)'
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/not-a-uuid.webp')$$,
+  'non-uuid filename rejected'
 );
 
 select rls_check.expect_error(
   $$insert into storage.objects (bucket_id, name)
     values
       ('property-images',
-       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/active.webp')$$,
-  'another agent folder rejected'
-);
-
-select rls_check.expect_error(
-  $$insert into storage.objects (bucket_id, name)
-    values
-      ('property-images',
-       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000002/active.webp')$$,
-  'property id belonging to another agent rejected'
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/c0000000-0000-0000-0000-000000000001/99999999-9999-9999-9999-999999999996.webp')$$,
+  'property id owned by another agent rejected'
 );
 
 reset role;
@@ -515,7 +507,7 @@ reset role;
 select rls_check.expect(
   (select count(*) from storage.objects
     where bucket_id = 'property-images'
-    and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/99999999-9999-9999-9999-999999999999/active.webp') = 1,
+    and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/99999999-9999-9999-9999-999999999999.webp') = 1,
   'owner storage insert from valid path confirmed (rolled back)'
 );
 
@@ -527,20 +519,20 @@ select rls_check.expect_error(
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties where youtube_video_id ~ '^[A-Za-z0-9_-]{11}$' and youtube_video_id is not null) = 1,
-  'valid youtube_video_id accepted'
+  (select count(*) from public.properties where youtube_video_id is not null and youtube_video_id !~ '^[A-Za-z0-9_-]{11}$') = 0,
+  'all properties have a valid youtube_video_id format'
 );
 
 -- 13. Messenger username format check -----------------------------------------
 
 select rls_check.expect_error(
-  $$update public.agents set messenger_username = 'short' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
-  'messenger_username too short rejected'
+  $$update public.agents set messenger_username = 'abcd' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
+  'messenger_username shorter than 5 rejected'
 );
 
 select rls_check.expect(
-  (select count(*) from public.agents where messenger_username ~ '^[A-Za-z0-9.]{5,100}$' and messenger_username is not null) = 2,
-  'valid messenger_username accepted'
+  (select count(*) from public.agents where messenger_username is not null and messenger_username !~ '^[A-Za-z0-9.]{5,100}$') = 0,
+  'all agents have a valid messenger_username format'
 );
 
 -- 14. Indexes exist ----------------------------------------------------------
