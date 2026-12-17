@@ -41,6 +41,9 @@ set +a
 9. Delete a photo, confirm the in-page confirmation, and reload. Its public URL must no
    longer return the image.
 
+   Note: deleted photos can remain visible at their exact URL until the CDN cache
+   expires, and the bucket is public, so file access is not tied to listing status.
+
 10. Upload until the listing has 20 photos. Confirm the counter shows `20 of 20 photos`,
     the upload input is disabled, and a direct 21st photo insert is rejected.
 
@@ -86,5 +89,7 @@ set +a
 
     Confirm the owner upload returns HTTP 200, anon GET returns HTTP 200 with
     `image/webp`, anon DELETE removes 0 objects and the image remains readable, owner
-    DELETE returns HTTP 200, the public GET then returns HTTP 404, and the owner list
-    confirms the test object is gone.
+    DELETE returns HTTP 200, the object is absent from the owner list and
+    `storage.objects`, and a cache-busted public URL returns `NoSuchKey`. The plain
+    public URL is polled for up to 120s: HTTP 404 passes; if it still returns HTTP 200,
+    the script prints a WARN and exits 0 when no other check failed.
