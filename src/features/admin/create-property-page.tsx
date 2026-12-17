@@ -37,8 +37,9 @@ export function CreatePropertyPage() {
       <SharedForm
         saveLabel="Save property"
         onSave={async (values) => {
-          await createProperty.mutateAsync(values)
-          navigate('/admin/properties')
+          const created = await createProperty.mutateAsync(values)
+          if (!created) throw new Error("Couldn't save. Check your connection and try again.")
+          navigate(`/admin/properties/${created.id}/edit?new=1`)
         }}
         onCancel={() => navigate('/admin/properties')}
       />
