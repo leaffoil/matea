@@ -76,3 +76,15 @@ set +a
 
     Confirm anon upload is rejected, anon delete removes 0 objects and the existing
     image remains readable, and anon read returns HTTP 200.
+
+14. Run the owner upload/delete behavior check as the dev admin (credentials from the
+    shell environment; cleanup runs even if a check fails):
+
+    ```sh
+    node scripts/verify-storage-behavior.mjs '<agent_id>' '<property_id>'
+    ```
+
+    Confirm the owner upload returns HTTP 200, anon GET returns HTTP 200 with
+    `image/webp`, anon DELETE removes 0 objects and the image remains readable, owner
+    DELETE returns HTTP 200, the public GET then returns HTTP 404, and the owner list
+    confirms the test object is gone.
