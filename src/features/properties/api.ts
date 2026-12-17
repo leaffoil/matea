@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { slugify } from './utils/slug'
@@ -7,45 +6,9 @@ import { roundCoord } from './utils/location-warning'
 import { extractYoutubeId } from './utils/youtube'
 import type { PropertyFormValues } from './schema'
 
-type FurnishingType = 'unfurnished' | 'semi_furnished' | 'fully_furnished'
-
-type BasePropertyTable = Database['public']['Tables']['properties']
-
-// The generated types predate the brief-schema columns used by this feature.
-type BriefPropertyTable = {
-  Row: Omit<BasePropertyTable['Row'], 'street_address'> & {
-    area_name: string | null
-    furnishing: FurnishingType | null
-    youtube_video_id: string | null
-  }
-  Insert: Omit<BasePropertyTable['Insert'], 'street_address'> & {
-    area_name?: string | null
-    furnishing?: FurnishingType | null
-    youtube_video_id?: string | null
-  }
-  Update: Omit<BasePropertyTable['Update'], 'street_address'> & {
-    area_name?: string | null
-    furnishing?: FurnishingType | null
-    youtube_video_id?: string | null
-  }
-  ComputedFields: BasePropertyTable['ComputedFields']
-  Relationships: BasePropertyTable['Relationships']
-}
-
-type BriefDatabase = Omit<Database, 'public'> & {
-  public: Omit<Database['public'], 'Tables' | 'Enums'> & {
-    Tables: Omit<Database['public']['Tables'], 'properties'> & {
-      properties: BriefPropertyTable
-    }
-    Enums: Database['public']['Enums'] & { furnishing_type: FurnishingType }
-  }
-}
-
-const db = supabase as unknown as SupabaseClient<BriefDatabase>
-
-type PropertyRow = BriefDatabase['public']['Tables']['properties']['Row']
-type PropertyStatus = BriefDatabase['public']['Enums']['property_status']
-type PropertyInsert = BriefDatabase['public']['Tables']['properties']['Insert']
+type PropertyRow = Database['public']['Tables']['properties']['Row']
+type PropertyStatus = Database['public']['Enums']['property_status']
+type PropertyInsert = Database['public']['Tables']['properties']['Insert']
 
 const LIST_COLUMNS =
   'id,title,slug,status,listing_type,property_type,price,price_period,city,area_name,updated_at'
@@ -102,7 +65,7 @@ export function useProperties(statusFilter?: PropertyStatus) {
   return useQuery({
     queryKey: ['properties', statusFilter ?? 'all'],
     queryFn: async () => {
-      let query = db
+      let query = supabase
         .from('properties')
         .select(LIST_COLUMNS)
         .order('updated_at', { ascending: false })
@@ -120,7 +83,7 @@ export function useProperty(id: string | undefined) {
     queryKey: ['property', id],
     enabled: Boolean(id),
     queryFn: async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from('properties')
         .select(DETAIL_COLUMNS)
         .eq('id', id as string)
@@ -171,7 +134,7 @@ export function useCreateProperty(agentId: string | undefined) {
         published_at: values.status === 'active' ? new Date().toISOString() : null,
       })
 
-      let { data, error } = await db
+      let { data, error } = await supabase
         .from('properties')
         .insert(buildInsert())
         .select(LIST_COLUMNS)
@@ -179,7 +142,7 @@ export function useCreateProperty(agentId: string | undefined) {
 
       // Duplicate slug: retry once with a fresh random suffix.
       if (error?.code === '23505') {
-        ;({ data, error } = await db
+        ;({ data, error } = await supabase
           .from('properties')
           .insert(buildInsert())
           .select(LIST_COLUMNS)
@@ -203,7 +166,7 @@ export function useUpdateProperty(id: string | undefined) {
       if (!id) throw new Error(SAVE_ERROR)
 
       // slug and agent_id are intentionally omitted so neither can change.
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from('properties')
         .update(toRowPayload(values))
         .eq('id', id)
@@ -213,7 +176,7 @@ export function useUpdateProperty(id: string | undefined) {
 
       // Set published_at once, the first time the listing becomes active.
       if (values.status === 'active') {
-        const { error: publishError } = await db
+        const { error: publishError } = await supabase
           .from('properties')
           .update({ published_at: new Date().toISOString() })
           .eq('id', id)

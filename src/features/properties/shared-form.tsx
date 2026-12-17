@@ -401,7 +401,7 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
             <p className="mt-1 text-sm text-red-600">{errors.youtube_video_id.message}</p>
           ) : null}
           <p className="mt-1 text-xs text-slate-500">
-            Paste a YouTube link or the 11-character video ID.
+            Paste the full YouTube link. You can also paste the 11-character video ID.
           </p>
         </div>
       </section>
