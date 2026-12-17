@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { PropertyDetail } from '@/features/properties/api'
 import { useProperty, useUpdateProperty } from '@/features/properties/api'
-import { SharedForm } from '@/features/properties/SharedForm'
+import { SharedForm } from '@/features/properties/shared-form'
 import type { PropertyFormInput } from '@/features/properties/schema'
 
 function toFormValues(row: PropertyDetail): PropertyFormInput {
@@ -26,7 +26,7 @@ function toFormValues(row: PropertyDetail): PropertyFormInput {
     latitude: row.latitude,
     longitude: row.longitude,
     amenities: row.amenities as PropertyFormInput['amenities'],
-    youtube_video_id: row.youtube_video_id,
+    youtube_video_id: row.youtube_video_id ? `https://youtu.be/${row.youtube_video_id}` : null,
   }
 }
 

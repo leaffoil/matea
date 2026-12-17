@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useCurrentAgent } from '@/features/auth/use-current-agent'
 import { useCreateProperty } from '@/features/properties/api'
-import { SharedForm } from '@/features/properties/SharedForm'
+import { SharedForm } from '@/features/properties/shared-form'
 
 export function CreatePropertyPage() {
   const navigate = useNavigate()

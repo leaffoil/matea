@@ -6,7 +6,6 @@ const priceFormatter = new Intl.NumberFormat('en-PH', {
 
 const PERIOD_LABELS: Record<string, string> = {
   monthly: '/ month',
-  quarterly: '/ quarter',
   yearly: '/ year',
 }
 

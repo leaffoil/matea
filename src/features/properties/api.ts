@@ -1,12 +1,51 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { slugify } from './utils/slug'
+import { roundCoord } from './utils/location-warning'
+import { extractYoutubeId } from './utils/youtube'
 import type { PropertyFormValues } from './schema'
 
-type PropertyRow = Database['public']['Tables']['properties']['Row']
-type PropertyStatus = Database['public']['Enums']['property_status']
-type PropertyInsert = Database['public']['Tables']['properties']['Insert']
+type FurnishingType = 'unfurnished' | 'semi_furnished' | 'fully_furnished'
+
+type BasePropertyTable = Database['public']['Tables']['properties']
+
+// The generated types predate the brief-schema columns used by this feature.
+type BriefPropertyTable = {
+  Row: Omit<BasePropertyTable['Row'], 'street_address'> & {
+    area_name: string | null
+    furnishing: FurnishingType | null
+    youtube_video_id: string | null
+  }
+  Insert: Omit<BasePropertyTable['Insert'], 'street_address'> & {
+    area_name?: string | null
+    furnishing?: FurnishingType | null
+    youtube_video_id?: string | null
+  }
+  Update: Omit<BasePropertyTable['Update'], 'street_address'> & {
+    area_name?: string | null
+    furnishing?: FurnishingType | null
+    youtube_video_id?: string | null
+  }
+  ComputedFields: BasePropertyTable['ComputedFields']
+  Relationships: BasePropertyTable['Relationships']
+}
+
+type BriefDatabase = Omit<Database, 'public'> & {
+  public: Omit<Database['public'], 'Tables' | 'Enums'> & {
+    Tables: Omit<Database['public']['Tables'], 'properties'> & {
+      properties: BriefPropertyTable
+    }
+    Enums: Database['public']['Enums'] & { furnishing_type: FurnishingType }
+  }
+}
+
+const db = supabase as unknown as SupabaseClient<BriefDatabase>
+
+type PropertyRow = BriefDatabase['public']['Tables']['properties']['Row']
+type PropertyStatus = BriefDatabase['public']['Enums']['property_status']
+type PropertyInsert = BriefDatabase['public']['Tables']['properties']['Insert']
 
 const LIST_COLUMNS =
   'id,title,slug,status,listing_type,property_type,price,price_period,city,area_name,updated_at'
@@ -63,7 +102,7 @@ export function useProperties(statusFilter?: PropertyStatus) {
   return useQuery({
     queryKey: ['properties', statusFilter ?? 'all'],
     queryFn: async () => {
-      let query = supabase
+      let query = db
         .from('properties')
         .select(LIST_COLUMNS)
         .order('updated_at', { ascending: false })
@@ -81,7 +120,7 @@ export function useProperty(id: string | undefined) {
     queryKey: ['property', id],
     enabled: Boolean(id),
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('properties')
         .select(DETAIL_COLUMNS)
         .eq('id', id as string)
@@ -92,7 +131,7 @@ export function useProperty(id: string | undefined) {
   })
 }
 
-function toRowPayload(values: PropertyFormValues) {
+export function toRowPayload(values: PropertyFormValues) {
   return {
     title: values.title.trim(),
     description: values.description?.trim() || null,
@@ -111,10 +150,10 @@ function toRowPayload(values: PropertyFormValues) {
     city: values.city?.trim() || null,
     barangay: values.barangay?.trim() || null,
     area_name: values.area_name?.trim() || null,
-    latitude: values.latitude ?? null,
-    longitude: values.longitude ?? null,
+    latitude: values.latitude == null ? null : roundCoord(values.latitude),
+    longitude: values.longitude == null ? null : roundCoord(values.longitude),
     amenities: values.amenities ?? [],
-    youtube_video_id: values.youtube_video_id?.trim() || null,
+    youtube_video_id: values.youtube_video_id ? extractYoutubeId(values.youtube_video_id) : null,
   }
 }
 
@@ -132,7 +171,7 @@ export function useCreateProperty(agentId: string | undefined) {
         published_at: values.status === 'active' ? new Date().toISOString() : null,
       })
 
-      let { data, error } = await supabase
+      let { data, error } = await db
         .from('properties')
         .insert(buildInsert())
         .select(LIST_COLUMNS)
@@ -140,7 +179,7 @@ export function useCreateProperty(agentId: string | undefined) {
 
       // Duplicate slug: retry once with a fresh random suffix.
       if (error?.code === '23505') {
-        ;({ data, error } = await supabase
+        ;({ data, error } = await db
           .from('properties')
           .insert(buildInsert())
           .select(LIST_COLUMNS)
@@ -164,7 +203,7 @@ export function useUpdateProperty(id: string | undefined) {
       if (!id) throw new Error(SAVE_ERROR)
 
       // slug and agent_id are intentionally omitted so neither can change.
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('properties')
         .update(toRowPayload(values))
         .eq('id', id)
@@ -174,7 +213,7 @@ export function useUpdateProperty(id: string | undefined) {
 
       // Set published_at once, the first time the listing becomes active.
       if (values.status === 'active') {
-        const { error: publishError } = await supabase
+        const { error: publishError } = await db
           .from('properties')
           .update({ published_at: new Date().toISOString() })
           .eq('id', id)

@@ -13,19 +13,6 @@ export function isValidSlug(slug: string): boolean {
   return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)
 }
 
-export function computeSlug(title: string, existingSlugs: Set<string>): string {
-  const base = toBase(title)
-  if (!base) return 'listing'
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const candidate = base + '-' + randomBase36(RANDOM_LEN)
-    if (!existingSlugs.has(candidate)) {
-      existingSlugs.add(candidate)
-      return candidate
-    }
-  }
-  return base
-}
-
 function toBase(title: string): string {
   if (!title) return ''
   // NFD strips diacritics (ñ → n, é → e) before lowercasing.

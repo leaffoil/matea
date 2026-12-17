@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AMENITY_KEYS } from './amenities'
 import { extractYoutubeId } from './utils/youtube'
+import { PHILIPPINES_BOUNDS } from './utils/location-warning'
 
 export const PROPERTY_TYPES = [
   'house_and_lot',
@@ -23,7 +24,7 @@ export const PROPERTY_STATUSES = [
 
 export const LISTING_TYPES = ['sale', 'rent'] as const
 
-export const PRICE_PERIODS = ['monthly', 'quarterly', 'yearly'] as const
+export const PRICE_PERIODS = ['monthly', 'yearly'] as const
 
 export const FURNISHING_TYPES = ['unfurnished', 'semi_furnished', 'fully_furnished'] as const
 
@@ -52,16 +53,11 @@ export const propertySchema = z
       .nullable(),
     price_period: z.preprocess(emptyToNull, z.enum(PRICE_PERIODS).optional().nullable()),
     furnishing: z.preprocess(emptyToNull, z.enum(FURNISHING_TYPES).optional().nullable()),
-    bedrooms: z.number().min(0, 'Bedrooms cannot be negative').optional().nullable(),
-    bathrooms: z.number().min(0, 'Bathrooms cannot be negative').optional().nullable(),
-    parking_slots: z
-      .number()
-      .int()
-      .min(0, 'Parking slots cannot be negative')
-      .optional()
-      .nullable(),
-    floor_area_sqm: z.number().min(0, 'Floor area cannot be negative').optional().nullable(),
-    lot_area_sqm: z.number().min(0, 'Lot area cannot be negative').optional().nullable(),
+    bedrooms: z.number().int().min(0).max(50).optional().nullable(),
+    bathrooms: z.number().min(0).max(50).multipleOf(0.5).optional().nullable(),
+    parking_slots: z.number().int().min(0).max(50).optional().nullable(),
+    floor_area_sqm: z.number().min(0).max(1000000).optional().nullable(),
+    lot_area_sqm: z.number().min(0).max(100000000).optional().nullable(),
     province: z.string().optional().nullable(),
     city: z.string().optional().nullable(),
     barangay: z.string().optional().nullable(),
@@ -88,7 +84,12 @@ export const propertySchema = z
     if (hasLat && hasLng) {
       const lat = data.latitude as number
       const lng = data.longitude as number
-      if (lat < 4.5 || lat > 21.5 || lng < 116 || lng > 127) {
+      if (
+        lat < PHILIPPINES_BOUNDS.minLat ||
+        lat > PHILIPPINES_BOUNDS.maxLat ||
+        lng < PHILIPPINES_BOUNDS.minLng ||
+        lng > PHILIPPINES_BOUNDS.maxLng
+      ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message:
@@ -149,34 +150,6 @@ export const propertySchema = z
     }
   })
 
-// Validator helpers shared by forms and tests.
-export function validateLatLngTogether(
-  lat: number | null | undefined,
-  lng: number | null | undefined,
-): boolean {
-  const hasLat = lat !== null && lat !== undefined
-  const hasLng = lng !== null && lng !== undefined
-  return hasLat === hasLng
-}
-
-export function validateInPhilippines(
-  lat: number | null | undefined,
-  lng: number | null | undefined,
-): boolean {
-  if (lat === null || lat === undefined || lng === null || lng === undefined) return true
-  return lat >= 4.5 && lat <= 21.5 && lng >= 116 && lng <= 127
-}
-
-export function validatePricePeriodRequirements(
-  listing_type: string | null | undefined,
-  price_period: string | null | undefined,
-): boolean {
-  if (!listing_type) return true
-  if (listing_type === 'rent' && (!price_period || price_period === '')) return false
-  if (listing_type === 'sale' && price_period && price_period !== '') return false
-  return true
-}
-
 export function maybePublishWarning(
   status: string,
   city: string | null | undefined,
@@ -190,11 +163,6 @@ export function maybePublishWarning(
     return 'Price must be greater than 0 for active listings'
   }
   return null
-}
-
-export function validateSlug(slug: string | undefined): boolean {
-  if (!slug) return true
-  return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)
 }
 
 export type PropertyFormInput = z.input<typeof propertySchema>

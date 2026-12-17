@@ -23,7 +23,7 @@ function validValues(overrides: Record<string, unknown> = {}) {
     latitude: 10.31,
     longitude: 123.89,
     amenities: [],
-    youtube: '',
+    youtube_video_id: '',
     ...overrides,
   }
 }
@@ -39,7 +39,6 @@ describe('propertySchema', () => {
     const result = propertySchema.safeParse(
       validValues({ listing_type: 'rent', price_period: undefined }),
     )
-    console.log('rent no pp result:', result.success, result.error?.issues)
     expect(result.success).toBe(false)
     if (!result.success) {
       expect(result.error.issues.some((i) => i.path.includes('price_period'))).toBe(true)
@@ -58,7 +57,6 @@ describe('propertySchema', () => {
     const result = propertySchema.safeParse(
       validValues({ listing_type: 'sale', price_period: 'monthly' }),
     )
-    console.log('sale with pp result:', result.success, result.error?.issues)
     expect(result.success).toBe(false)
     if (!result.success) {
       expect(result.error.issues.some((i) => i.path.includes('price_period'))).toBe(true)
@@ -68,13 +66,11 @@ describe('propertySchema', () => {
   // lat/lng both-or-neither
   it('lat without lng is rejected', () => {
     const result = propertySchema.safeParse(validValues({ latitude: 10.31, longitude: undefined }))
-    console.log('lat without lng result:', result.success, result.error?.issues)
     expect(result.success).toBe(false)
   })
 
   it('lng without lat is rejected', () => {
     const result = propertySchema.safeParse(validValues({ latitude: undefined, longitude: 123.89 }))
-    console.log('lng without lat result:', result.success, result.error?.issues)
     expect(result.success).toBe(false)
   })
 
@@ -111,6 +107,21 @@ describe('propertySchema', () => {
   it('price undefined is allowed by schema (optional)', () => {
     const result = propertySchema.safeParse(validValues({ price: undefined }))
     expect(result.success).toBe(true)
+  })
+
+  it('enforces numeric limits and increments', () => {
+    expect(propertySchema.safeParse(validValues({ bedrooms: 50 })).success).toBe(true)
+    expect(propertySchema.safeParse(validValues({ bedrooms: 51 })).success).toBe(false)
+    expect(propertySchema.safeParse(validValues({ bedrooms: 1.5 })).success).toBe(false)
+    expect(propertySchema.safeParse(validValues({ bathrooms: 2.5 })).success).toBe(true)
+    expect(propertySchema.safeParse(validValues({ bathrooms: 2.3 })).success).toBe(false)
+    expect(propertySchema.safeParse(validValues({ bathrooms: 50.5 })).success).toBe(false)
+    expect(propertySchema.safeParse(validValues({ parking_slots: 51 })).success).toBe(false)
+    expect(propertySchema.safeParse(validValues({ parking_slots: 1.5 })).success).toBe(false)
+    expect(propertySchema.safeParse(validValues({ floor_area_sqm: 1000000 })).success).toBe(true)
+    expect(propertySchema.safeParse(validValues({ floor_area_sqm: 1000001 })).success).toBe(false)
+    expect(propertySchema.safeParse(validValues({ lot_area_sqm: 100000000 })).success).toBe(true)
+    expect(propertySchema.safeParse(validValues({ lot_area_sqm: 100000001 })).success).toBe(false)
   })
 
   // Publish rule

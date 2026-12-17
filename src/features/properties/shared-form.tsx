@@ -8,7 +8,6 @@ import {
   type PropertyFormInput,
   type PropertyFormValues,
 } from './schema'
-import { extractYoutubeId } from './utils/youtube'
 import { maybeWarnHouseLot } from './utils/location-warning'
 
 const inputClass =
@@ -46,8 +45,6 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
     },
   })
 
-  const [youtubeUrl, setYoutubeUrl] = useState(defaultValues?.youtube_video_id ?? '')
-  const [youtubeError, setYoutubeError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
 
   const listingType = useWatch({ control, name: 'listing_type' })
@@ -75,24 +72,9 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
 
   const onSubmit = handleSubmit(async (values) => {
     setSaveError(null)
-    setYoutubeError(null)
-
-    const trimmedUrl = youtubeUrl.trim()
-    const videoId = trimmedUrl ? extractYoutubeId(trimmedUrl) : null
-    if (trimmedUrl && !videoId) {
-      setYoutubeError('Enter a valid YouTube link or 11-character video ID.')
-      return
-    }
-
-    const rounded: PropertyFormValues = {
-      ...values,
-      latitude: values.latitude == null ? null : Math.round(values.latitude * 1000) / 1000,
-      longitude: values.longitude == null ? null : Math.round(values.longitude * 1000) / 1000,
-      youtube_video_id: videoId,
-    }
 
     try {
-      await onSave(rounded)
+      await onSave(values)
     } catch {
       // Never surface raw errors, form data, or session details.
       setSaveError("Couldn't save. Check your connection and try again.")
@@ -213,7 +195,6 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
               <select id="price_period" className={inputClass} {...register('price_period')}>
                 <option value="">Select a period</option>
                 <option value="monthly">Monthly</option>
-                <option value="quarterly">Quarterly</option>
                 <option value="yearly">Yearly</option>
               </select>
               {errors.price_period ? (
@@ -412,16 +393,13 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-slate-900">Video</h2>
         <div>
-          <label htmlFor="youtube" className={labelClass}>
+          <label htmlFor="youtube_video_id" className={labelClass}>
             YouTube link or video ID
           </label>
-          <input
-            id="youtube"
-            className={inputClass}
-            value={youtubeUrl}
-            onChange={(event) => setYoutubeUrl(event.target.value)}
-          />
-          {youtubeError ? <p className="mt-1 text-sm text-red-600">{youtubeError}</p> : null}
+          <input id="youtube_video_id" className={inputClass} {...register('youtube_video_id')} />
+          {errors.youtube_video_id ? (
+            <p className="mt-1 text-sm text-red-600">{errors.youtube_video_id.message}</p>
+          ) : null}
           <p className="mt-1 text-xs text-slate-500">
             Paste a YouTube link or the 11-character video ID.
           </p>

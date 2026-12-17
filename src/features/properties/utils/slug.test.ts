@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { slugify, isValidSlug, computeSlug } from './slug'
+import { slugify, isValidSlug } from './slug'
 
 describe('slugify', () => {
   it('handles empty string', () => {
@@ -48,22 +48,5 @@ describe('isValidSlug', () => {
     expect(isValidSlug('-my-property')).toBe(false) // leading hyphen
     expect(isValidSlug('my-property-')).toBe(false) // trailing hyphen
     expect(isValidSlug('my--property')).toBe(false) // double hyphen
-  })
-})
-
-describe('computeSlug', () => {
-  it('returns base slug if not in existing set', () => {
-    const existing = new Set<string>()
-    const slug = computeSlug('Test Property', existing)
-    expect(slug).toMatch(/^test-property-[a-z0-9]{4}$/)
-    expect(existing.has(slug)).toBe(true)
-  })
-
-  it('appends random suffix if base exists in set', () => {
-    const existing = new Set<string>()
-    const first = computeSlug('Test Property', existing)
-    const slug = computeSlug('Test Property', existing)
-    expect(slug).toMatch(/^test-property-[a-z0-9]{4}$/)
-    expect(slug).not.toBe(first)
   })
 })

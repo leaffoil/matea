@@ -28,6 +28,16 @@ describe('hasHouseLotNumber', () => {
     expect(hasHouseLotNumber('Block 456')).toBe(true)
     expect(hasHouseLotNumber('LOT 789')).toBe(true)
   })
+
+  it('does not flag "Built 2015"', () => {
+    expect(hasHouseLotNumber('Built 2015')).toBe(false)
+    expect(maybeWarnHouseLot('Built 2015')).toBeNull()
+  })
+
+  it('flags "Blk 5 Lot 3"', () => {
+    expect(hasHouseLotNumber('Blk 5 Lot 3')).toBe(true)
+    expect(maybeWarnHouseLot('Blk 5 Lot 3')).not.toBeNull()
+  })
 })
 
 describe('maybeWarnHouseLot', () => {

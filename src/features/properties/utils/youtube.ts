@@ -1,52 +1,39 @@
-export function extractYoutubeId(url: string): string | null {
-  if (!url) return null
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/
 
-  // youtu.be/ format
-  const match1 = url.match(/youtu\.be\/([a-zA-Z0-9_-]+)/)
-  if (match1) {
-    const id = match1[1]
-    return id.length === 11 ? id : null
+const YOUTUBE_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtu.be',
+  'youtube-nocookie.com',
+  'www.youtube-nocookie.com',
+])
+
+export function extractYoutubeId(input: string): string | null {
+  const trimmed = input.trim()
+  if (!trimmed) return null
+  if (YOUTUBE_ID_RE.test(trimmed)) return trimmed
+
+  let url: URL
+  try {
+    url = new URL(trimmed)
+  } catch {
+    return null
   }
 
-  // /v/ format (old style)
-  const match2 = url.match(/\/v\/([a-zA-Z0-9_-]+)/)
-  if (match2) {
-    const id = match2[1]
-    return id.length === 11 ? id : null
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+  if (!YOUTUBE_HOSTS.has(url.hostname.toLowerCase())) return null
+
+  let candidate: string | null = null
+  const parts = url.pathname.split('/').filter(Boolean)
+
+  if (url.hostname.toLowerCase() === 'youtu.be') {
+    candidate = parts[0] ?? null
+  } else if (parts[0] === 'watch') {
+    candidate = url.searchParams.get('v')
+  } else if (parts.length >= 2 && ['shorts', 'embed', 'live', 'v'].includes(parts[0])) {
+    candidate = parts[1]
   }
 
-  // /shorts/ format
-  const match3 = url.match(/\/shorts\/([a-zA-Z0-9_-]+)/)
-  if (match3) {
-    const id = match3[1]
-    return id.length === 11 ? id : null
-  }
-
-  // /embed/ format
-  const match4 = url.match(/\/embed\/([a-zA-Z0-9_-]+)/)
-  if (match4) {
-    const id = match4[1]
-    return id.length === 11 ? id : null
-  }
-
-  // /live/ format
-  const match5 = url.match(/\/live\/([a-zA-Z0-9_-]+)/)
-  if (match5) {
-    const id = match5[1]
-    return id.length === 11 ? id : null
-  }
-
-  // Standard watch format on youtube.com: ?v=
-  // Match both www and non-www
-  const match6 = url.match(/https?:\/\/(www\.)?youtube\.com\/watch\?[^#]*v=([a-zA-Z0-9_-]+)/)
-  if (match6) {
-    const id = match6[2]
-    return id.length === 11 ? id : null
-  }
-
-  // Bare 11-char ID (possibly with surrounding whitespace)
-  const bareMatch = url.trim().match(/^[a-zA-Z0-9_-]{11}$/)
-  if (bareMatch) return url.trim()
-
-  return null
+  return candidate && YOUTUBE_ID_RE.test(candidate) ? candidate : null
 }
