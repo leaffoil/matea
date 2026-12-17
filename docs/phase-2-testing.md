@@ -34,6 +34,10 @@ design), not through the public API.
     with Retry and Sign out buttons appears, not the "No access" screen.
 11. After the error screen, restore network and click Retry; confirm you land on
     `/admin` and the dashboard shows.
+12. **Login page as `next`**: Open `/admin/login?next=/admin/login`, sign in,
+    and confirm you land on `/admin` (not a login loop). Repeat with
+    `/admin/login?next=/admin/login?next=/admin/login` and
+    `/admin/login?next=/admin/login/`.
 
 ## What to expect
 
