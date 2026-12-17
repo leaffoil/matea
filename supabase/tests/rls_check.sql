@@ -641,8 +641,8 @@ select rls_check.expect(
 
 -- 15. Storage owner read/delete rules ----------------------------------------
 
--- Another agent's object, created as that agent so the owner-read and
--- owner-delete tests have a real row to be denied.
+-- Another agent's object, created as that agent so the owner-read test has a
+-- real row to be denied.
 set local role authenticated;
 set local request.jwt.claims =
   '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
@@ -679,22 +679,67 @@ select rls_check.expect(
 
 reset role;
 
-set local role authenticated;
-set local request.jwt.claims =
-  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
-
-select rls_check.expect_affected(
-  $$delete from storage.objects
-    where name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/99999999-9999-9999-9999-999999999999.webp'$$,
-  1,
-  'owner can DELETE own-folder storage object'
+-- Direct DELETEs against storage.objects are blocked by Supabase. Real delete
+-- behavior is verified through the Storage API in docs/phase-3b-testing.md
+-- step 9; the policy definitions are asserted from the catalog here.
+select rls_check.expect(
+  exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'property_images_storage_delete'
+      and cmd = 'DELETE'
+      and roles = array['authenticated']::name[]
+      and qual like '%property-images%'
+      and qual like '%current_agent_id%'
+  ),
+  'property_images_storage_delete exists for authenticated with bucket and owner checks'
 );
 
-select rls_check.expect_affected(
-  $$delete from storage.objects
-    where name = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/c0000000-0000-0000-0000-000000000001/88888888-8888-8888-8888-888888888888.webp'$$,
-  0,
-  'owner cannot DELETE another agent storage object'
+select rls_check.expect(
+  exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'property_images_storage_select_own'
+      and cmd = 'SELECT'
+      and roles = array['authenticated']::name[]
+      and qual like '%property-images%'
+      and qual like '%current_agent_id%'
+  ),
+  'property_images_storage_select_own exists for authenticated with bucket and owner checks'
+);
+
+select rls_check.expect(
+  exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'property_images_storage_insert'
+      and cmd = 'INSERT'
+  ),
+  'property_images_storage_insert exists on storage.objects'
+);
+
+select rls_check.expect(
+  not exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and cmd = 'UPDATE'
+      and (qual like '%property-images%' or with_check like '%property-images%')
+  ),
+  'no UPDATE policy exists for the property-images bucket'
+);
+
+select rls_check.expect(
+  not exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and roles && array['anon'::name, 'public'::name]
+  ),
+  'no storage.objects policy grants anon or public'
 );
 
 -- 16. Reorder RPC -------------------------------------------------------------
