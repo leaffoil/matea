@@ -64,3 +64,15 @@ set +a
 
     Repeat for a draft/reserved/sold/rented/archived property id and confirm no rows are
     returned for it.
+
+13. Run the anon Storage API behavioral check after at least one active property has a
+    public image:
+
+    ```sh
+    node scripts/verify-storage-anon.mjs
+    # Or pass an existing storage path explicitly:
+    node scripts/verify-storage-anon.mjs '<agent_id>/<property_id>/<image_id>.webp'
+    ```
+
+    Confirm anon upload is rejected, anon delete removes 0 objects and the existing
+    image remains readable, and anon read returns HTTP 200.
