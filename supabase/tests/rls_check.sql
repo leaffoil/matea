@@ -638,4 +638,247 @@ select rls_check.expect(
   'no property_images_storage_update policy on storage.objects'
 );
 
+
+-- 15. Storage owner read/delete rules ----------------------------------------
+
+-- Another agent's object, created as that agent so the owner-read test has a
+-- real row to be denied.
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+
+insert into storage.objects (bucket_id, name)
+values (
+  'property-images',
+  'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/c0000000-0000-0000-0000-000000000001/88888888-8888-8888-8888-888888888888.webp'
+);
+
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name like 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/%') = 1,
+  'owner can SELECT own-folder storage objects'
+);
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name like 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/%') = 0,
+  'owner cannot SELECT another agent storage folder'
+);
+
+set local role anon;
+
+select rls_check.expect(
+  (select count(*) from storage.objects where bucket_id = 'property-images') = 0,
+  'anon sees zero storage objects'
+);
+
+reset role;
+
+-- Direct DELETEs against storage.objects are blocked by Supabase. Real delete
+-- behavior is verified through the Storage API in docs/phase-3b-testing.md
+-- step 9; the policy definitions are asserted from the catalog here.
+select rls_check.expect(
+  exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'property_images_storage_delete'
+      and cmd = 'DELETE'
+      and roles = array['authenticated']::name[]
+      and qual like '%property-images%'
+      and qual like '%current_agent_id%'
+  ),
+  'property_images_storage_delete exists for authenticated with bucket and owner checks'
+);
+
+select rls_check.expect(
+  exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'property_images_storage_select_own'
+      and cmd = 'SELECT'
+      and roles = array['authenticated']::name[]
+      and qual like '%property-images%'
+      and qual like '%current_agent_id%'
+  ),
+  'property_images_storage_select_own exists for authenticated with bucket and owner checks'
+);
+
+select rls_check.expect(
+  exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'property_images_storage_insert'
+      and cmd = 'INSERT'
+  ),
+  'property_images_storage_insert exists on storage.objects'
+);
+
+select rls_check.expect(
+  not exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and cmd = 'UPDATE'
+      and (qual like '%property-images%' or with_check like '%property-images%')
+  ),
+  'no UPDATE policy exists for the property-images bucket'
+);
+
+select rls_check.expect(
+  not exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and roles && array['anon'::name, 'public'::name]
+  ),
+  'no storage.objects policy grants anon or public'
+);
+
+-- 16. Reorder RPC -------------------------------------------------------------
+
+-- Two more images for the owner's active property. The existing image is
+-- 10000000-0000-0000-0000-000000000002.
+insert into public.property_images (id, property_id, storage_path, sort_order, is_cover)
+values
+  ('20000000-0000-0000-0000-000000000001',
+   'a0000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001.webp',
+   1, false),
+  ('20000000-0000-0000-0000-000000000002',
+   'a0000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000002.webp',
+   2, false);
+
+select public.reorder_property_images(
+  'a0000000-0000-0000-0000-000000000001',
+  array[
+    '20000000-0000-0000-0000-000000000002'::uuid,
+    '10000000-0000-0000-0000-000000000002'::uuid,
+    '20000000-0000-0000-0000-000000000001'::uuid
+  ]
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'a0000000-0000-0000-0000-000000000001'
+      and is_cover) = 1
+  and (select sort_order from public.property_images
+    where id = '20000000-0000-0000-0000-000000000002') = 0
+  and (select is_cover from public.property_images
+    where id = '20000000-0000-0000-0000-000000000002') = true
+  and (select sort_order from public.property_images
+    where id = '10000000-0000-0000-0000-000000000002') = 1
+  and (select sort_order from public.property_images
+    where id = '20000000-0000-0000-0000-000000000001') = 2,
+  'reorder_property_images orders images and makes the first the cover'
+);
+
+set local request.jwt.claims =
+  '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+
+select rls_check.expect_error(
+  $$select public.reorder_property_images(
+      'a0000000-0000-0000-0000-000000000001',
+      array[
+        '20000000-0000-0000-0000-000000000002'::uuid,
+        '10000000-0000-0000-0000-000000000002'::uuid,
+        '20000000-0000-0000-0000-000000000001'::uuid
+      ]
+    )$$,
+  'non-owner cannot reorder another agent property images'
+);
+
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select rls_check.expect_error(
+  $$select public.reorder_property_images(
+      'a0000000-0000-0000-0000-000000000001',
+      array[
+        '20000000-0000-0000-0000-000000000002'::uuid,
+        '10000000-0000-0000-0000-000000000002'::uuid
+      ]
+    )$$,
+  'reorder rejects a missing image id'
+);
+
+select rls_check.expect_error(
+  $$select public.reorder_property_images(
+      'a0000000-0000-0000-0000-000000000001',
+      array[
+        '20000000-0000-0000-0000-000000000002'::uuid,
+        '10000000-0000-0000-0000-000000000002'::uuid,
+        '20000000-0000-0000-0000-000000000001'::uuid,
+        '30000000-0000-0000-0000-000000000001'::uuid
+      ]
+    )$$,
+  'reorder rejects an extra image id'
+);
+
+select rls_check.expect_error(
+  $$select public.reorder_property_images(
+      'a0000000-0000-0000-0000-000000000001',
+      array[
+        '20000000-0000-0000-0000-000000000002'::uuid,
+        '20000000-0000-0000-0000-000000000002'::uuid,
+        '10000000-0000-0000-0000-000000000002'::uuid,
+        '20000000-0000-0000-0000-000000000001'::uuid
+      ]
+    )$$,
+  'reorder rejects duplicate image ids'
+);
+
+set local role anon;
+
+select rls_check.expect_error(
+  $$select public.reorder_property_images(
+      'a0000000-0000-0000-0000-000000000001',
+      array['10000000-0000-0000-0000-000000000002'::uuid]
+    )$$,
+  'anon cannot execute reorder_property_images'
+);
+
+reset role;
+
+-- 17. 20-photo limit ---------------------------------------------------------
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+-- The property has 3 images after the reorder test; add 17 to reach 20.
+insert into public.property_images (property_id, storage_path, sort_order)
+select
+  'a0000000-0000-0000-0000-000000000001',
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/'
+    || gen_random_uuid()::text || '.webp',
+  10 + g
+from generate_series(1, 17) as g;
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'a0000000-0000-0000-0000-000000000001') = 20,
+  'the active property has exactly 20 photos before the limit test'
+);
+
+select rls_check.expect_error(
+  $$insert into public.property_images (property_id, storage_path, sort_order)
+    values (
+      'a0000000-0000-0000-0000-000000000001',
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/21st.webp',
+      99
+    )$$,
+  'the 21st photo is rejected'
+);
+
+reset role;
+
 rollback;

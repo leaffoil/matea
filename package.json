@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "format": "prettier --write .",
+    "verify:images": "node scripts/verify-public-images.mjs",
     "gen:types": "npx supabase gen types typescript --project-id fkhkhwylxjboshxztvrx > src/types/database.ts",
     "gen:types:local": "npx supabase gen types typescript --local > src/types/database.ts",
     "test": "vitest run"

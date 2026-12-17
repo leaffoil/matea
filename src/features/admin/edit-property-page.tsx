@@ -1,4 +1,5 @@
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { PhotosSection } from '@/features/properties/media/photos-section'
 import type { PropertyDetail } from '@/features/properties/api'
 import { useProperty, useUpdateProperty } from '@/features/properties/api'
 import { SharedForm } from '@/features/properties/shared-form'
@@ -33,6 +34,8 @@ function toFormValues(row: PropertyDetail): PropertyFormInput {
 export function EditPropertyPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const isNew = searchParams.get('new') === '1'
   const property = useProperty(id)
   const updateProperty = useUpdateProperty(id)
 
@@ -83,6 +86,11 @@ export function EditPropertyPage() {
   return (
     <section className="space-y-6">
       <h1 className="text-2xl font-semibold text-slate-900">Edit property</h1>
+      {isNew ? (
+        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          Listing saved. Add photos below.
+        </p>
+      ) : null}
       <SharedForm
         key={property.data.id}
         defaultValues={toFormValues(property.data)}
@@ -93,6 +101,7 @@ export function EditPropertyPage() {
         }}
         onCancel={() => navigate('/admin/properties')}
       />
+      <PhotosSection propertyId={property.data.id} />
     </section>
   )
 }
