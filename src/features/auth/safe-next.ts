@@ -9,6 +9,14 @@ export function safeNext(next: string | null): string {
   if (next.startsWith('//')) return '/admin'
   // Contains no ://
   if (next.includes('://')) return '/admin'
+  // Never bounce back to the login page (or under it) after signing in.
+  if (
+    next === '/admin/login' ||
+    next.startsWith('/admin/login?') ||
+    next.startsWith('/admin/login/')
+  ) {
+    return '/admin'
+  }
   // URLSearchParams already decodes; accept it
   return next
 }

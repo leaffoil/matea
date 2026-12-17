@@ -14,7 +14,8 @@
     "typecheck": "tsc -b --noEmit",
     "format": "prettier --write .",
     "gen:types": "npx supabase gen types typescript --project-id fkhkhwylxjboshxztvrx > src/types/database.ts",
-    "gen:types:local": "npx supabase gen types typescript --local > src/types/database.ts"
+    "gen:types:local": "npx supabase gen types typescript --local > src/types/database.ts",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.16",
@@ -41,6 +42,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }
