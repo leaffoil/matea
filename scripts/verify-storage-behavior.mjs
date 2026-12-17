@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { isObjectNotFound } from './is-object-not-found.mjs'
 
 const rawUrl = process.env.VITE_SUPABASE_URL
 const anonKey = process.env.VITE_SUPABASE_ANON_KEY
@@ -226,17 +227,18 @@ async function pollPlainPublic() {
 
     const response = await fetch(publicUrl, { headers: anonHeaders })
     const bytes = new Uint8Array(await response.arrayBuffer())
+    const text = new TextDecoder().decode(bytes)
     console.log(`plain public GET t=${elapsed}s status: ${response.status}`)
     console.log(`plain public GET t=${elapsed}s content-type: ${response.headers.get('content-type')}`)
     console.log(`plain public GET t=${elapsed}s bytes: ${bytes.length}`)
 
-    if (response.status === 404) {
-      pass(`plain public URL returned HTTP 404 after ${elapsed}s`)
+    if (isObjectNotFound(response, text)) {
+      pass(`plain public URL returned NoSuchKey after ${elapsed}s`)
       return
     }
 
     if (response.status !== 200) {
-      fail(`plain public URL returned unexpected HTTP ${response.status} after ${elapsed}s`)
+      fail(`plain public URL returned HTTP ${response.status} after ${elapsed}s: ${text}`)
       return
     }
   }
@@ -296,7 +298,7 @@ try {
     }
 
     const cacheBusted = await cacheBustedPublic()
-    if (cacheBusted.text.includes('NoSuchKey')) {
+    if (isObjectNotFound(cacheBusted.response, cacheBusted.text)) {
       pass('cache-busted public URL returned NoSuchKey')
     } else {
       fail('cache-busted public URL did not return NoSuchKey')

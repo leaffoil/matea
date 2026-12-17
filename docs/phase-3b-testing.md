@@ -42,7 +42,9 @@ set +a
    longer return the image.
 
    Note: deleted photos can remain visible at their exact URL until the CDN cache
-   expires, and the bucket is public, so file access is not tied to listing status.
+   expires (observed window: about 50-60s), and the bucket is public, so file access
+   is not tied to listing status. Once the cache expires, the missing object responds
+   with HTTP 400 and a JSON body whose `code` is `NoSuchKey`.
 
 10. Upload until the listing has 20 photos. Confirm the counter shows `20 of 20 photos`,
     the upload input is disabled, and a direct 21st photo insert is rejected.
@@ -90,6 +92,8 @@ set +a
     Confirm the owner upload returns HTTP 200, anon GET returns HTTP 200 with
     `image/webp`, anon DELETE removes 0 objects and the image remains readable, owner
     DELETE returns HTTP 200, the object is absent from the owner list and
-    `storage.objects`, and a cache-busted public URL returns `NoSuchKey`. The plain
-    public URL is polled for up to 120s: HTTP 404 passes; if it still returns HTTP 200,
-    the script prints a WARN and exits 0 when no other check failed.
+    `storage.objects`, and a cache-busted public URL returns HTTP 400 with
+    `NoSuchKey`. The plain public URL is polled every 10s for up to 120s: HTTP 400/404
+    with a `NoSuchKey` (or `statusCode` 404) JSON body passes; if it still returns
+    HTTP 200 after 120s, the script prints a WARN and exits 0 when no other check
+    failed.
