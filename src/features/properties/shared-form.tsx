@@ -8,6 +8,7 @@ import {
   type PropertyFormInput,
   type PropertyFormValues,
 } from './schema'
+import { PUBLISH_INCOMPLETE_MESSAGE, SAVE_ERROR_MESSAGE } from './errors'
 import { maybeWarnHouseLot } from './utils/location-warning'
 
 const inputClass =
@@ -75,9 +76,13 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
 
     try {
       await onSave(values)
-    } catch {
+    } catch (error) {
       // Never surface raw errors, form data, or session details.
-      setSaveError("Couldn't save. Check your connection and try again.")
+      setSaveError(
+        error instanceof Error && error.message === PUBLISH_INCOMPLETE_MESSAGE
+          ? PUBLISH_INCOMPLETE_MESSAGE
+          : SAVE_ERROR_MESSAGE,
+      )
     }
   })
 

@@ -8,6 +8,7 @@ import {
 } from '@/features/properties/api'
 import { SharedForm } from '@/features/properties/shared-form'
 import type { PropertyFormInput } from '@/features/properties/schema'
+import { PUBLISH_INCOMPLETE_MESSAGE, STATUS_ERROR_MESSAGE } from '@/features/properties/errors'
 import { PropertyNotFound } from './property-not-found'
 
 function toFormValues(row: PropertyDetail): PropertyFormInput {
@@ -50,9 +51,15 @@ export function EditPropertyPage() {
     try {
       await setStatus.mutateAsync({ id: property.data.id, status })
     } catch {
-      // The mutation state renders a generic error below.
+      // The mutation state renders an error below.
     }
   }
+
+  const statusError = setStatus.isError
+    ? setStatus.error instanceof Error && setStatus.error.message === PUBLISH_INCOMPLETE_MESSAGE
+      ? PUBLISH_INCOMPLETE_MESSAGE
+      : STATUS_ERROR_MESSAGE
+    : null
 
   if (property.isPending) return <p className="text-slate-500">Loading property…</p>
 
@@ -125,9 +132,9 @@ export function EditPropertyPage() {
           </Link>
         </div>
       </div>
-      {setStatus.isError ? (
+      {statusError ? (
         <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
-          Couldn't update status. Check your connection and try again.
+          {statusError}
         </p>
       ) : null}
       {isNew ? (

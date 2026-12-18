@@ -5,6 +5,7 @@ import { slugify } from './utils/slug'
 import { roundCoord } from './utils/location-warning'
 import { extractYoutubeId } from './utils/youtube'
 import type { PropertyFormValues } from './schema'
+import { propertyErrorMessage, SAVE_ERROR_MESSAGE, STATUS_ERROR_MESSAGE } from './errors'
 
 type PropertyRow = Database['public']['Tables']['properties']['Row']
 export type PropertyStatus = Database['public']['Enums']['property_status']
@@ -15,8 +16,6 @@ const LIST_COLUMNS =
 
 export const DETAIL_COLUMNS =
   'id,agent_id,title,slug,status,listing_type,property_type,price,price_period,furnishing,description,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,latitude,longitude,amenities,youtube_video_id,updated_at'
-
-const SAVE_ERROR = "Couldn't save. Check your connection and try again."
 
 export type PropertyListItem = Pick<
   PropertyRow,
@@ -141,7 +140,7 @@ export function useCreateProperty(agentId: string | undefined) {
 
   return useMutation({
     mutationFn: async (values: PropertyFormValues) => {
-      if (!agentId) throw new Error(SAVE_ERROR)
+      if (!agentId) throw new Error(SAVE_ERROR_MESSAGE)
 
       const buildInsert = (): PropertyInsert => toInsertPayload(values, agentId)
 
@@ -160,7 +159,7 @@ export function useCreateProperty(agentId: string | undefined) {
           .single())
       }
 
-      if (error) throw new Error(SAVE_ERROR)
+      if (error) throw new Error(propertyErrorMessage(error, SAVE_ERROR_MESSAGE))
       return data
     },
     onSuccess: () => {
@@ -174,7 +173,7 @@ export function useUpdateProperty(id: string | undefined) {
 
   return useMutation({
     mutationFn: async (values: PropertyFormValues) => {
-      if (!id) throw new Error(SAVE_ERROR)
+      if (!id) throw new Error(SAVE_ERROR_MESSAGE)
 
       // slug and agent_id are intentionally omitted so neither can change.
       const { data, error } = await supabase
@@ -183,7 +182,7 @@ export function useUpdateProperty(id: string | undefined) {
         .eq('id', id)
         .select(LIST_COLUMNS)
         .single()
-      if (error) throw new Error(SAVE_ERROR)
+      if (error) throw new Error(propertyErrorMessage(error, SAVE_ERROR_MESSAGE))
 
       return data
     },
@@ -199,7 +198,7 @@ export function useSetPropertyStatus() {
 
   return useMutation({
     mutationFn: async ({ id, status }: { id: string; status: PropertyStatus }) => {
-      if (!id) throw new Error(SAVE_ERROR)
+      if (!id) throw new Error(STATUS_ERROR_MESSAGE)
 
       const { data, error } = await supabase
         .from('properties')
@@ -207,7 +206,7 @@ export function useSetPropertyStatus() {
         .eq('id', id)
         .select(LIST_COLUMNS)
         .single()
-      if (error) throw new Error(SAVE_ERROR)
+      if (error) throw new Error(propertyErrorMessage(error, STATUS_ERROR_MESSAGE))
       return data
     },
     onSuccess: (_data, variables) => {
