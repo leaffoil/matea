@@ -7,7 +7,7 @@ import { extractYoutubeId } from './utils/youtube'
 import type { PropertyFormValues } from './schema'
 
 type PropertyRow = Database['public']['Tables']['properties']['Row']
-type PropertyStatus = Database['public']['Enums']['property_status']
+export type PropertyStatus = Database['public']['Enums']['property_status']
 type PropertyInsert = Database['public']['Tables']['properties']['Insert']
 
 const LIST_COLUMNS =
@@ -190,6 +190,29 @@ export function useUpdateProperty(id: string | undefined) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['properties'] })
       void queryClient.invalidateQueries({ queryKey: ['property', id] })
+    },
+  })
+}
+
+export function useSetPropertyStatus() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: PropertyStatus }) => {
+      if (!id) throw new Error(SAVE_ERROR)
+
+      const { data, error } = await supabase
+        .from('properties')
+        .update({ status })
+        .eq('id', id)
+        .select(LIST_COLUMNS)
+        .single()
+      if (error) throw new Error(SAVE_ERROR)
+      return data
+    },
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ['properties'] })
+      void queryClient.invalidateQueries({ queryKey: ['property', variables.id] })
     },
   })
 }
