@@ -1047,4 +1047,246 @@ select rls_check.expect_affected(
 
 reset role;
 
+-- 19. Phase 3c published_at trigger ------------------------------------------
+
+select rls_check.expect(
+  exists(
+    select 1 from pg_trigger
+    where tgname = 'properties_set_published_at'
+      and tgrelid = 'public.properties'::regclass
+      and not tgisinternal
+  ),
+  'properties_set_published_at trigger exists'
+);
+
+create temp table rls_check_published (
+  id uuid primary key,
+  published_at timestamptz
+);
+grant select, insert, update, delete on rls_check_published to authenticated;
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+-- published_at lifecycle.
+select rls_check.expect_affected(
+  $$insert into public.properties
+      (id, agent_id, slug, title, listing_type, property_type, status, price,
+       city, area_name, published_at)
+    values
+      ('f0000000-0000-0000-0000-000000000007',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-lifecycle',
+       'Fake Lifecycle', 'sale', 'house_and_lot', 'draft', 1000000,
+       'Fake City', 'Fake Area', '2000-01-01T00:00:00Z'::timestamptz)$$,
+  1,
+  'owner inserts complete draft with fake published_at'
+);
+select rls_check.expect(
+  (select published_at is null from public.properties
+    where id = 'f0000000-0000-0000-0000-000000000007'),
+  'draft INSERT forces published_at null'
+);
+
+select rls_check.expect_affected(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000007'$$,
+  1,
+  'owner activates complete draft'
+);
+select rls_check.expect(
+  (select published_at is not null from public.properties
+    where id = 'f0000000-0000-0000-0000-000000000007'),
+  'first activation sets published_at'
+);
+
+reset role;
+insert into rls_check_published (id, published_at)
+select id, published_at from public.properties
+where id = 'f0000000-0000-0000-0000-000000000007';
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select rls_check.expect_affected(
+  $$update public.properties set title = 'Fake Lifecycle Updated'
+    where id = 'f0000000-0000-0000-0000-000000000007'$$,
+  1,
+  'owner edits active listing'
+);
+reset role;
+select rls_check.expect(
+  (select p.published_at = s.published_at
+    from public.properties p
+    join rls_check_published s on s.id = p.id
+   where p.id = 'f0000000-0000-0000-0000-000000000007'),
+  'published_at is unchanged by editing an active listing'
+);
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select rls_check.expect_affected(
+  $$update public.properties set status = 'reserved'
+    where id = 'f0000000-0000-0000-0000-000000000007'$$,
+  1,
+  'owner moves active listing to reserved'
+);
+reset role;
+select rls_check.expect(
+  (select p.published_at = s.published_at
+    from public.properties p
+    join rls_check_published s on s.id = p.id
+   where p.id = 'f0000000-0000-0000-0000-000000000007'),
+  'published_at is preserved active -> reserved'
+);
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select rls_check.expect_affected(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000007'$$,
+  1,
+  'owner moves reserved listing back to active'
+);
+reset role;
+select rls_check.expect(
+  (select p.published_at = s.published_at
+    from public.properties p
+    join rls_check_published s on s.id = p.id
+   where p.id = 'f0000000-0000-0000-0000-000000000007'),
+  'published_at is preserved reserved -> active'
+);
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select rls_check.expect_affected(
+  $$update public.properties set status = 'archived'
+    where id = 'f0000000-0000-0000-0000-000000000007'$$,
+  1,
+  'owner archives active listing'
+);
+reset role;
+select rls_check.expect(
+  (select p.published_at = s.published_at
+    from public.properties p
+    join rls_check_published s on s.id = p.id
+   where p.id = 'f0000000-0000-0000-0000-000000000007'),
+  'published_at is preserved active -> archived'
+);
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select rls_check.expect_affected(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000007'$$,
+  1,
+  'owner restores archived listing to active'
+);
+reset role;
+select rls_check.expect(
+  (select p.published_at = s.published_at
+    from public.properties p
+    join rls_check_published s on s.id = p.id
+   where p.id = 'f0000000-0000-0000-0000-000000000007'),
+  'published_at is preserved archived -> active'
+);
+
+-- Client cannot overwrite an existing published_at.
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select rls_check.expect_affected(
+  $$update public.properties set published_at = '1999-12-31T00:00:00Z'::timestamptz
+    where id = 'f0000000-0000-0000-0000-000000000007'$$,
+  1,
+  'client overwrite attempt updates the row but trigger ignores value'
+);
+reset role;
+select rls_check.expect(
+  (select p.published_at = s.published_at
+    from public.properties p
+    join rls_check_published s on s.id = p.id
+   where p.id = 'f0000000-0000-0000-0000-000000000007'),
+  'client cannot overwrite published_at'
+);
+
+-- draft -> archived -> active sets published_at on first activation,
+-- and a client cannot set published_at while still a draft.
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select rls_check.expect_affected(
+  $$insert into public.properties
+      (id, agent_id, slug, title, listing_type, property_type, status, price,
+       city, area_name)
+    values
+      ('f0000000-0000-0000-0000-000000000008',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-lifecycle2',
+       'Fake Lifecycle Two', 'sale', 'house_and_lot', 'draft', 1000000,
+       'Fake City', 'Fake Area')$$,
+  1,
+  'owner inserts second complete draft'
+);
+select rls_check.expect_affected(
+  $$update public.properties set published_at = '2000-01-01T00:00:00Z'::timestamptz
+    where id = 'f0000000-0000-0000-0000-000000000008'$$,
+  1,
+  'client published_at update on draft updates row'
+);
+select rls_check.expect(
+  (select published_at is null from public.properties
+    where id = 'f0000000-0000-0000-0000-000000000008'),
+  'client cannot set published_at on a draft'
+);
+select rls_check.expect_affected(
+  $$update public.properties set status = 'archived'
+    where id = 'f0000000-0000-0000-0000-000000000008'$$,
+  1,
+  'owner archives draft'
+);
+select rls_check.expect(
+  (select published_at is null from public.properties
+    where id = 'f0000000-0000-0000-0000-000000000008'),
+  'published_at stays null for never-active archived listing'
+);
+select rls_check.expect_affected(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000008'$$,
+  1,
+  'owner activates never-published archived listing'
+);
+select rls_check.expect(
+  (select published_at is not null from public.properties
+    where id = 'f0000000-0000-0000-0000-000000000008'),
+  'draft -> archived -> active sets published_at on first activation'
+);
+
+-- Client cannot fake published_at when inserting an active listing.
+select rls_check.expect_affected(
+  $$insert into public.properties
+      (id, agent_id, slug, title, listing_type, property_type, status, price,
+       city, area_name, published_at)
+    values
+      ('f0000000-0000-0000-0000-000000000009',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-active-insert',
+       'Fake Active Insert', 'sale', 'house_and_lot', 'active', 1000000,
+       'Fake City', 'Fake Area', '2000-01-01T00:00:00Z'::timestamptz)$$,
+  1,
+  'owner inserts complete active listing with fake published_at'
+);
+select rls_check.expect(
+  (select published_at is not null
+      and published_at <> '2000-01-01T00:00:00Z'::timestamptz
+    from public.properties
+   where id = 'f0000000-0000-0000-0000-000000000009'),
+  'active INSERT ignores client-supplied published_at'
+);
+
+reset role;
+
 rollback;
