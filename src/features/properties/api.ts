@@ -14,7 +14,7 @@ const LIST_COLUMNS =
   'id,title,slug,status,listing_type,property_type,price,price_period,city,area_name,updated_at'
 
 export const DETAIL_COLUMNS =
-  'id,title,slug,status,listing_type,property_type,price,price_period,furnishing,description,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,latitude,longitude,amenities,youtube_video_id,updated_at'
+  'id,agent_id,title,slug,status,listing_type,property_type,price,price_period,furnishing,description,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,latitude,longitude,amenities,youtube_video_id,updated_at'
 
 const SAVE_ERROR = "Couldn't save. Check your connection and try again."
 
@@ -36,6 +36,7 @@ export type PropertyListItem = Pick<
 export type PropertyDetail = Pick<
   PropertyRow,
   | 'id'
+  | 'agent_id'
   | 'title'
   | 'slug'
   | 'status'
@@ -76,6 +77,13 @@ export function useProperties(statusFilter?: PropertyStatus) {
       return data as PropertyListItem[]
     },
   })
+}
+
+export function canPreviewProperty(
+  property: Pick<PropertyDetail, 'agent_id'> | null | undefined,
+  agentId: string | null | undefined,
+): boolean {
+  return Boolean(property && agentId && property.agent_id === agentId)
 }
 
 export function useProperty(id: string | undefined) {

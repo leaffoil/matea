@@ -6,11 +6,13 @@ import { CreatePropertyPage } from './create-property-page'
 import { DashboardPage } from './dashboard-page'
 import { EditPropertyPage } from './edit-property-page'
 import { PropertiesPage } from './properties-page'
+import { PropertyPreviewPage } from './property-preview-page'
 
 export default function AdminApp() {
   return (
     <Routes>
       <Route path="login" element={<LoginPage />} />
+      <Route path="properties/:id/preview" element={<PropertyPreviewPage />} />
       <Route element={<RequireAdmin />}>
         <Route element={<AdminLayout />}>
           <Route index element={<DashboardPage />} />

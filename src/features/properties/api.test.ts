@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toInsertPayload, toRowPayload } from './api'
+import { canPreviewProperty, toInsertPayload, toRowPayload } from './api'
 import type { PropertyFormValues } from './schema'
 
 function baseValues(overrides: Partial<PropertyFormValues> = {}): PropertyFormValues {
@@ -100,5 +100,21 @@ describe('published_at ownership', () => {
     const payload = toInsertPayload(baseValues({ status: 'active' }), 'agent-id')
     expect('published_at' in payload).toBe(false)
     expect(payload.agent_id).toBe('agent-id')
+  })
+})
+
+describe('canPreviewProperty', () => {
+  const property = { agent_id: 'owner-id' }
+
+  it('allows only the owning agent', () => {
+    expect(canPreviewProperty(property, 'owner-id')).toBe(true)
+    expect(canPreviewProperty(property, 'other-id')).toBe(false)
+  })
+
+  it('denies missing properties or agents', () => {
+    expect(canPreviewProperty(null, 'owner-id')).toBe(false)
+    expect(canPreviewProperty(undefined, 'owner-id')).toBe(false)
+    expect(canPreviewProperty(property, undefined)).toBe(false)
+    expect(canPreviewProperty(property, null)).toBe(false)
   })
 })
