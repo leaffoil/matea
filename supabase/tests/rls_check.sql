@@ -881,4 +881,170 @@ select rls_check.expect_error(
 
 reset role;
 
+-- 18. Phase 3c publish rules -------------------------------------------------
+
+select rls_check.expect(
+  exists(
+    select 1 from pg_constraint
+    where conname = 'properties_active_complete_check'
+      and conrelid = 'public.properties'::regclass
+      and contype = 'c'
+  ),
+  'properties_active_complete_check exists'
+);
+
+-- Incomplete draft fixtures: one per rule violation.
+insert into public.properties
+  (id, agent_id, slug, title, listing_type, property_type, status, price,
+   city, area_name)
+values
+  ('f0000000-0000-0000-0000-000000000001',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-bad-title',
+   '   ', 'sale', 'house_and_lot', 'draft', 1000000, 'Fake City', 'Fake Area'),
+  ('f0000000-0000-0000-0000-000000000002',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-null-city',
+   'Fake Null City', 'sale', 'house_and_lot', 'draft', 1000000,
+   null, 'Fake Area'),
+  ('f0000000-0000-0000-0000-000000000003',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-blank-city',
+   'Fake Blank City', 'sale', 'house_and_lot', 'draft', 1000000,
+   '   ', 'Fake Area'),
+  ('f0000000-0000-0000-0000-000000000004',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-null-area',
+   'Fake Null Area', 'sale', 'house_and_lot', 'draft', 1000000,
+   'Fake City', null),
+  ('f0000000-0000-0000-0000-000000000005',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-blank-area',
+   'Fake Blank Area', 'sale', 'house_and_lot', 'draft', 1000000,
+   'Fake City', '   '),
+  ('f0000000-0000-0000-0000-000000000006',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-zero-price',
+   'Fake Zero Price', 'sale', 'house_and_lot', 'draft', 0,
+   'Fake City', 'Fake Area');
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+-- Activating an incomplete draft is rejected for every rule.
+select rls_check.expect_error(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000001'$$,
+  'activate rejects blank title'
+);
+select rls_check.expect_error(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000002'$$,
+  'activate rejects null city'
+);
+select rls_check.expect_error(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000003'$$,
+  'activate rejects blank city'
+);
+select rls_check.expect_error(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000004'$$,
+  'activate rejects null area_name'
+);
+select rls_check.expect_error(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000005'$$,
+  'activate rejects blank area_name'
+);
+select rls_check.expect_error(
+  $$update public.properties set status = 'active'
+    where id = 'f0000000-0000-0000-0000-000000000006'$$,
+  'activate rejects price = 0'
+);
+select rls_check.expect_error(
+  $$update public.properties set status = 'active', price = null
+    where id = 'f0000000-0000-0000-0000-000000000006'$$,
+  'activate rejects null price'
+);
+
+-- Inserting an incomplete active listing is rejected for every rule.
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, status, price, city, area_name)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-ins-bad-title',
+       '   ', 'sale', 'house_and_lot', 'active', 1000000, 'Fake City', 'Fake Area')$$,
+  'insert active rejects blank title'
+);
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, status, price, city, area_name)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-ins-null-city',
+       'Fake Insert Null City', 'sale', 'house_and_lot', 'active', 1000000,
+       null, 'Fake Area')$$,
+  'insert active rejects null city'
+);
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, status, price, city, area_name)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-ins-blank-city',
+       'Fake Insert Blank City', 'sale', 'house_and_lot', 'active', 1000000,
+       '   ', 'Fake Area')$$,
+  'insert active rejects blank city'
+);
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, status, price, city, area_name)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-ins-null-area',
+       'Fake Insert Null Area', 'sale', 'house_and_lot', 'active', 1000000,
+       'Fake City', null)$$,
+  'insert active rejects null area_name'
+);
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, status, price, city, area_name)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-ins-blank-area',
+       'Fake Insert Blank Area', 'sale', 'house_and_lot', 'active', 1000000,
+       'Fake City', '   ')$$,
+  'insert active rejects blank area_name'
+);
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, status, price, city, area_name)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-ins-zero-price',
+       'Fake Insert Zero Price', 'sale', 'house_and_lot', 'active', 0,
+       'Fake City', 'Fake Area')$$,
+  'insert active rejects price = 0'
+);
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, status, price, city, area_name)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-ins-null-price',
+       'Fake Insert Null Price', 'sale', 'house_and_lot', 'active', null,
+       'Fake City', 'Fake Area')$$,
+  'insert active rejects null price'
+);
+
+-- Incomplete non-active rows remain allowed.
+select rls_check.expect_affected(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, status, price, city, area_name)
+    values
+      ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-3c-incomplete-draft-ok',
+       'Fake Incomplete Draft', 'sale', 'house_and_lot', 'draft', 0,
+       null, null)$$,
+  1,
+  'incomplete draft insert is allowed'
+);
+select rls_check.expect_affected(
+  $$update public.properties set title = 'Fake Incomplete Draft Updated'
+    where slug = 'rls-check-3c-incomplete-draft-ok'$$,
+  1,
+  'incomplete draft update is allowed'
+);
+
+reset role;
+
 rollback;
