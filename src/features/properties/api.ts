@@ -120,6 +120,14 @@ export function toRowPayload(values: PropertyFormValues) {
   }
 }
 
+export function toInsertPayload(values: PropertyFormValues, agentId: string): PropertyInsert {
+  return {
+    ...toRowPayload(values),
+    agent_id: agentId,
+    slug: slugify(values.title),
+  }
+}
+
 export function useCreateProperty(agentId: string | undefined) {
   const queryClient = useQueryClient()
 
@@ -127,12 +135,7 @@ export function useCreateProperty(agentId: string | undefined) {
     mutationFn: async (values: PropertyFormValues) => {
       if (!agentId) throw new Error(SAVE_ERROR)
 
-      const buildInsert = (): PropertyInsert => ({
-        ...toRowPayload(values),
-        agent_id: agentId,
-        slug: slugify(values.title),
-        published_at: values.status === 'active' ? new Date().toISOString() : null,
-      })
+      const buildInsert = (): PropertyInsert => toInsertPayload(values, agentId)
 
       let { data, error } = await supabase
         .from('properties')
@@ -173,16 +176,6 @@ export function useUpdateProperty(id: string | undefined) {
         .select(LIST_COLUMNS)
         .single()
       if (error) throw new Error(SAVE_ERROR)
-
-      // Set published_at once, the first time the listing becomes active.
-      if (values.status === 'active') {
-        const { error: publishError } = await supabase
-          .from('properties')
-          .update({ published_at: new Date().toISOString() })
-          .eq('id', id)
-          .is('published_at', null)
-        if (publishError) throw new Error(SAVE_ERROR)
-      }
 
       return data
     },

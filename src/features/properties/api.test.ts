@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toRowPayload } from './api'
+import { toInsertPayload, toRowPayload } from './api'
 import type { PropertyFormValues } from './schema'
 
 function baseValues(overrides: Partial<PropertyFormValues> = {}): PropertyFormValues {
@@ -88,5 +88,17 @@ describe('toRowPayload', () => {
     expect(payload.city).toBeNull()
     expect(payload.barangay).toBeNull()
     expect(payload.area_name).toBeNull()
+  })
+})
+
+describe('published_at ownership', () => {
+  it('omits published_at from update payloads', () => {
+    expect('published_at' in toRowPayload(baseValues({ status: 'active' }))).toBe(false)
+  })
+
+  it('omits published_at from insert payloads, including active listings', () => {
+    const payload = toInsertPayload(baseValues({ status: 'active' }), 'agent-id')
+    expect('published_at' in payload).toBe(false)
+    expect(payload.agent_id).toBe('agent-id')
   })
 })
