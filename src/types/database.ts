@@ -1,6 +1,42 @@
-export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "17.1"
+  }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
       agents: {
@@ -65,7 +101,7 @@ export type Database = {
           name: string
           phone: string | null
           property_id: string | null
-          status: Database['public']['Enums']['inquiry_status']
+          status: Database["public"]["Enums"]["inquiry_status"]
         }
         ComputedFields: never
         Insert: {
@@ -77,7 +113,7 @@ export type Database = {
           name: string
           phone?: string | null
           property_id?: string | null
-          status?: Database['public']['Enums']['inquiry_status']
+          status?: Database["public"]["Enums"]["inquiry_status"]
         }
         Update: {
           agent_id?: string
@@ -88,36 +124,36 @@ export type Database = {
           name?: string
           phone?: string | null
           property_id?: string | null
-          status?: Database['public']['Enums']['inquiry_status']
+          status?: Database["public"]["Enums"]["inquiry_status"]
         }
         Relationships: [
           {
-            foreignKeyName: 'inquiries_agent_id_fkey'
-            columns: ['agent_id']
+            foreignKeyName: "inquiries_agent_id_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
-            referencedRelation: 'agent_contacts'
-            referencedColumns: ['id']
+            referencedRelation: "agent_contacts"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: 'inquiries_agent_id_fkey'
-            columns: ['agent_id']
+            foreignKeyName: "inquiries_agent_id_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
-            referencedRelation: 'agents'
-            referencedColumns: ['id']
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: 'inquiries_property_id_fkey'
-            columns: ['property_id']
+            foreignKeyName: "inquiries_property_id_fkey"
+            columns: ["property_id"]
             isOneToOne: false
-            referencedRelation: 'active_properties'
-            referencedColumns: ['id']
+            referencedRelation: "active_properties"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: 'inquiries_property_id_fkey'
-            columns: ['property_id']
+            foreignKeyName: "inquiries_property_id_fkey"
+            columns: ["property_id"]
             isOneToOne: false
-            referencedRelation: 'properties'
-            referencedColumns: ['id']
+            referencedRelation: "properties"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -133,22 +169,22 @@ export type Database = {
           created_at: string
           description: string | null
           floor_area_sqm: number | null
-          furnishing: Database['public']['Enums']['furnishing_type'] | null
+          furnishing: Database["public"]["Enums"]["furnishing_type"] | null
           id: string
           is_featured: boolean
           latitude: number | null
-          listing_type: Database['public']['Enums']['listing_type']
+          listing_type: Database["public"]["Enums"]["listing_type"]
           longitude: number | null
           lot_area_sqm: number | null
           parking_slots: number | null
           price: number
           price_period: string | null
           property_condition: string | null
-          property_type: Database['public']['Enums']['property_type']
+          property_type: Database["public"]["Enums"]["property_type"]
           province: string | null
           published_at: string | null
           slug: string
-          status: Database['public']['Enums']['property_status']
+          status: Database["public"]["Enums"]["property_status"]
           title: string
           updated_at: string
           youtube_video_id: string | null
@@ -165,22 +201,22 @@ export type Database = {
           created_at?: string
           description?: string | null
           floor_area_sqm?: number | null
-          furnishing?: Database['public']['Enums']['furnishing_type'] | null
+          furnishing?: Database["public"]["Enums"]["furnishing_type"] | null
           id?: string
           is_featured?: boolean
           latitude?: number | null
-          listing_type: Database['public']['Enums']['listing_type']
+          listing_type: Database["public"]["Enums"]["listing_type"]
           longitude?: number | null
           lot_area_sqm?: number | null
           parking_slots?: number | null
           price: number
           price_period?: string | null
           property_condition?: string | null
-          property_type: Database['public']['Enums']['property_type']
+          property_type: Database["public"]["Enums"]["property_type"]
           province?: string | null
           published_at?: string | null
           slug: string
-          status?: Database['public']['Enums']['property_status']
+          status?: Database["public"]["Enums"]["property_status"]
           title: string
           updated_at?: string
           youtube_video_id?: string | null
@@ -196,40 +232,40 @@ export type Database = {
           created_at?: string
           description?: string | null
           floor_area_sqm?: number | null
-          furnishing?: Database['public']['Enums']['furnishing_type'] | null
+          furnishing?: Database["public"]["Enums"]["furnishing_type"] | null
           id?: string
           is_featured?: boolean
           latitude?: number | null
-          listing_type?: Database['public']['Enums']['listing_type']
+          listing_type?: Database["public"]["Enums"]["listing_type"]
           longitude?: number | null
           lot_area_sqm?: number | null
           parking_slots?: number | null
           price?: number
           price_period?: string | null
           property_condition?: string | null
-          property_type?: Database['public']['Enums']['property_type']
+          property_type?: Database["public"]["Enums"]["property_type"]
           province?: string | null
           published_at?: string | null
           slug?: string
-          status?: Database['public']['Enums']['property_status']
+          status?: Database["public"]["Enums"]["property_status"]
           title?: string
           updated_at?: string
           youtube_video_id?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: 'properties_agent_id_fkey'
-            columns: ['agent_id']
+            foreignKeyName: "properties_agent_id_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
-            referencedRelation: 'agent_contacts'
-            referencedColumns: ['id']
+            referencedRelation: "agent_contacts"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: 'properties_agent_id_fkey'
-            columns: ['agent_id']
+            foreignKeyName: "properties_agent_id_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
-            referencedRelation: 'agents'
-            referencedColumns: ['id']
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -264,18 +300,18 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: 'property_images_property_id_fkey'
-            columns: ['property_id']
+            foreignKeyName: "property_images_property_id_fkey"
+            columns: ["property_id"]
             isOneToOne: false
-            referencedRelation: 'active_properties'
-            referencedColumns: ['id']
+            referencedRelation: "active_properties"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: 'property_images_property_id_fkey'
-            columns: ['property_id']
+            foreignKeyName: "property_images_property_id_fkey"
+            columns: ["property_id"]
             isOneToOne: false
-            referencedRelation: 'properties'
-            referencedColumns: ['id']
+            referencedRelation: "properties"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -293,16 +329,16 @@ export type Database = {
           cover_image_path: string | null
           description: string | null
           floor_area_sqm: number | null
-          furnishing: Database['public']['Enums']['furnishing_type'] | null
+          furnishing: Database["public"]["Enums"]["furnishing_type"] | null
           id: string
           is_featured: boolean
-          listing_type: Database['public']['Enums']['listing_type']
+          listing_type: Database["public"]["Enums"]["listing_type"]
           lot_area_sqm: number | null
           parking_slots: number | null
           price: number
           price_period: string | null
           property_condition: string | null
-          property_type: Database['public']['Enums']['property_type']
+          property_type: Database["public"]["Enums"]["property_type"]
           province: string | null
           published_at: string | null
           slug: string
@@ -321,16 +357,16 @@ export type Database = {
           cover_image_path?: never
           description?: string | null
           floor_area_sqm?: number | null
-          furnishing?: Database['public']['Enums']['furnishing_type'] | null
+          furnishing?: Database["public"]["Enums"]["furnishing_type"] | null
           id?: string | null
           is_featured?: boolean | null
-          listing_type?: Database['public']['Enums']['listing_type'] | null
+          listing_type?: Database["public"]["Enums"]["listing_type"] | null
           lot_area_sqm?: number | null
           parking_slots?: number | null
           price?: number | null
           price_period?: string | null
           property_condition?: string | null
-          property_type?: Database['public']['Enums']['property_type'] | null
+          property_type?: Database["public"]["Enums"]["property_type"] | null
           province?: string | null
           published_at?: string | null
           slug?: string | null
@@ -348,16 +384,16 @@ export type Database = {
           cover_image_path?: never
           description?: string | null
           floor_area_sqm?: number | null
-          furnishing?: Database['public']['Enums']['furnishing_type'] | null
+          furnishing?: Database["public"]["Enums"]["furnishing_type"] | null
           id?: string | null
           is_featured?: boolean | null
-          listing_type?: Database['public']['Enums']['listing_type'] | null
+          listing_type?: Database["public"]["Enums"]["listing_type"] | null
           lot_area_sqm?: number | null
           parking_slots?: number | null
           price?: number | null
           price_period?: string | null
           property_condition?: string | null
-          property_type?: Database['public']['Enums']['property_type'] | null
+          property_type?: Database["public"]["Enums"]["property_type"] | null
           province?: string | null
           published_at?: string | null
           slug?: string | null
@@ -366,18 +402,18 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: 'properties_agent_id_fkey'
-            columns: ['agent_id']
+            foreignKeyName: "properties_agent_id_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
-            referencedRelation: 'agent_contacts'
-            referencedColumns: ['id']
+            referencedRelation: "agent_contacts"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: 'properties_agent_id_fkey'
-            columns: ['agent_id']
+            foreignKeyName: "properties_agent_id_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
-            referencedRelation: 'agents'
-            referencedColumns: ['id']
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -421,12 +457,24 @@ export type Database = {
       }
     }
     Enums: {
-      furnishing_type: 'unfurnished' | 'semi_furnished' | 'fully_furnished'
-      inquiry_status: 'new' | 'contacted' | 'closed'
-      listing_type: 'sale' | 'rent'
-      property_status: 'draft' | 'active' | 'reserved' | 'sold' | 'rented' | 'archived'
+      furnishing_type: "unfurnished" | "semi_furnished" | "fully_furnished"
+      inquiry_status: "new" | "contacted" | "closed"
+      listing_type: "sale" | "rent"
+      property_status:
+        | "draft"
+        | "active"
+        | "reserved"
+        | "sold"
+        | "rented"
+        | "archived"
       property_type:
-        'house_and_lot' | 'condo' | 'townhouse' | 'lot' | 'commercial' | 'apartment' | 'other'
+        | "house_and_lot"
+        | "condo"
+        | "townhouse"
+        | "lot"
+        | "commercial"
+        | "apartment"
+        | "other"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -434,29 +482,33 @@ export type Database = {
   }
 }
 
-type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
 
-type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, 'public'>]
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
 
 export type Tables<
   DefaultSchemaTableNameOrOptions extends
-    | keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
-    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'] &
-        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
     : never) = never,
-> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
-  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'] &
-      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Views'])[TableName] extends {
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
       Row: infer R
     }
     ? R
     : never
-  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema['Tables'] & DefaultSchema['Views'])
-    ? (DefaultSchema['Tables'] & DefaultSchema['Views'])[DefaultSchemaTableNameOrOptions] extends {
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
         Row: infer R
       }
       ? R
@@ -465,20 +517,23 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema['Tables'] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
-    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
     : never) = never,
-> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
-  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Insert: infer I
     }
     ? I
     : never
-  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema['Tables']
-    ? DefaultSchema['Tables'][DefaultSchemaTableNameOrOptions] extends {
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
         Insert: infer I
       }
       ? I
@@ -487,20 +542,23 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema['Tables'] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
-    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables']
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
     : never) = never,
-> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
-  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions['schema']]['Tables'][TableName] extends {
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Update: infer U
     }
     ? U
     : never
-  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema['Tables']
-    ? DefaultSchema['Tables'][DefaultSchemaTableNameOrOptions] extends {
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
         Update: infer U
       }
       ? U
@@ -509,47 +567,63 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    keyof DefaultSchema['Enums'] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
   EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
-    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums']
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
     : never) = never,
-> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
-  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions['schema']]['Enums'][EnumName]
-  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema['Enums']
-    ? DefaultSchema['Enums'][DefaultSchemaEnumNameOrOptions]
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
     : never
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
-    keyof DefaultSchema['CompositeTypes'] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
   CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
-    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes']
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
     : never) = never,
-> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
-  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions['schema']]['CompositeTypes'][CompositeTypeName]
-  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema['CompositeTypes']
-    ? DefaultSchema['CompositeTypes'][PublicCompositeTypeNameOrOptions]
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
-      furnishing_type: ['unfurnished', 'semi_furnished', 'fully_furnished'],
-      inquiry_status: ['new', 'contacted', 'closed'],
-      listing_type: ['sale', 'rent'],
-      property_status: ['draft', 'active', 'reserved', 'sold', 'rented', 'archived'],
+      furnishing_type: ["unfurnished", "semi_furnished", "fully_furnished"],
+      inquiry_status: ["new", "contacted", "closed"],
+      listing_type: ["sale", "rent"],
+      property_status: [
+        "draft",
+        "active",
+        "reserved",
+        "sold",
+        "rented",
+        "archived",
+      ],
       property_type: [
-        'house_and_lot',
-        'condo',
-        'townhouse',
-        'lot',
-        'commercial',
-        'apartment',
-        'other',
+        "house_and_lot",
+        "condo",
+        "townhouse",
+        "lot",
+        "commercial",
+        "apartment",
+        "other",
       ],
     },
   },
