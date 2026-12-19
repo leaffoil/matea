@@ -1316,6 +1316,17 @@ select rls_check.expect(
   'properties_property_condition_check exists'
 );
 
+select rls_check.expect(
+  exists(
+    select 1 from pg_indexes
+    where schemaname = 'public'
+      and tablename = 'properties'
+      and indexname = 'idx_properties_location'
+      and indexdef ilike '%(province, city, barangay)%'
+  ),
+  'location filter index exists on province, city, barangay'
+);
+
 set local role anon;
 
 select rls_check.expect(
