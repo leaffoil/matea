@@ -44,6 +44,21 @@ begin
 end;
 $$;
 
+create function rls_check.expect_denied(statement text, message text)
+returns void
+language plpgsql
+as $$
+begin
+  begin
+    execute statement;
+  exception when insufficient_privilege then
+    raise notice 'PASS: % (SQLSTATE %)', message, sqlstate;
+    return;
+  end;
+  raise exception 'FAIL: % (no permission denied error raised)', message;
+end;
+$$;
+
 create function rls_check.expect_affected(
   statement text,
   expected bigint,
@@ -70,15 +85,21 @@ $$;
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'rls-check-owner@example.test'),
-  ('22222222-2222-2222-2222-222222222222', 'rls-check-other@example.test');
+  ('22222222-2222-2222-2222-222222222222', 'rls-check-other@example.test'),
+  ('33333333-3333-3333-3333-333333333333', 'rls-check-inactive@example.test');
 
-insert into public.agents (id, user_id, slug, full_name, phone, email, messenger_username) values
+insert into public.agents
+  (id, user_id, slug, full_name, phone, email, messenger_username, is_active)
+values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
    '11111111-1111-1111-1111-111111111111',
-   'rls-check-owner', 'Fake Owner Agent', '0000000000', 'owner@example.test', 'owner123'),
+   'rls-check-owner', 'Fake Owner Agent', '0000000000', 'owner@example.test', 'owner123', true),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
    '22222222-2222-2222-2222-222222222222',
-   'rls-check-other', 'Fake Other Agent', '0000000000', 'other@example.test', 'other456');
+   'rls-check-other', 'Fake Other Agent', '0000000000', 'other@example.test', 'other456', true),
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc',
+   '33333333-3333-3333-3333-333333333333',
+   'rls-check-inactive', 'Fake Inactive Agent', '0000000000', 'inactive@example.test', 'inactive789', false);
 
 insert into public.properties
   (id, agent_id, slug, title, listing_type, property_type, status, price,
@@ -211,93 +232,43 @@ select rls_check.expect_error(
   'anon cannot SELECT inquiries'
 );
 
-select rls_check.expect_error(
+select rls_check.expect_denied(
   'select user_id from public.agents limit 1',
   'anon cannot SELECT agents.user_id'
 );
 
--- 3. Anon inquiry inserts ----------------------------------------------------
+-- 3. Anon inquiry inserts are revoked (policy remains in place) --------------
 
-insert into public.inquiries
-  (property_id, agent_id, name, email, message, status)
-values
-  ('a0000000-0000-0000-0000-000000000001',
-   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-   'Fake Valid Buyer', 'rls-check-buyer@example.test',
-   'Fake valid inquiry', 'new');
-
-select rls_check.expect_error(
+select rls_check.expect_denied(
   $$insert into public.inquiries
       (property_id, agent_id, name, email, message, status)
     values
       ('a0000000-0000-0000-0000-000000000001',
        'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-       'Fake Bad Status', 'rls-check-bad-status@example.test',
-       'Fake inquiry', 'contacted')$$,
-  'anon cannot insert an inquiry with status other than new'
-);
-
-select rls_check.expect_error(
-  $$insert into public.inquiries
-      (property_id, agent_id, name, email, message, status)
-    values
-      ('a0000000-0000-0000-0000-000000000001',
-       'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-       'Fake Mismatch', 'rls-check-mismatch@example.test',
-       'Fake inquiry', 'new')$$,
-  'anon cannot insert an inquiry with a mismatched agent_id'
-);
-
-select rls_check.expect_error(
-  $$insert into public.inquiries
-      (property_id, agent_id, name, email, message, status)
-    values
-      ('d0000000-0000-0000-0000-000000000001',
-       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-       'Fake Draft', 'rls-check-draft@example.test',
-       'Fake inquiry', 'new')$$,
-  'anon cannot insert an inquiry for a draft property'
-);
-
-select rls_check.expect_error(
-  $$insert into public.inquiries
-      (property_id, agent_id, name, email, message, status)
-    values
-      ('a0000000-0000-0000-0000-000000000002',
-       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-       'Fake Reserved', 'rls-check-reserved@example.test',
-       'Fake inquiry', 'new')$$,
-  'anon cannot insert an inquiry for a reserved property'
-);
-
-select rls_check.expect_error(
-  $$insert into public.inquiries
-      (property_id, agent_id, name, email, message, status)
-    values
-      ('a0000000-0000-0000-0000-000000000003',
-       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-       'Fake Sold', 'rls-check-sold@example.test',
-       'Fake inquiry', 'new')$$,
-  'anon cannot insert an inquiry for a sold property'
-);
-
-select rls_check.expect_error(
-  $$insert into public.inquiries
-      (property_id, agent_id, name, email, message, status)
-    values
-      ('a0000000-0000-0000-0000-000000000004',
-       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-       'Fake Rented', 'rls-check-rented@example.test',
-       'Fake inquiry', 'new')$$,
-  'anon cannot insert an inquiry for a rented property'
+       'Fake Valid Buyer', 'rls-check-buyer@example.test',
+       'Fake valid inquiry', 'new')$$,
+  'anon cannot insert an inquiry (INSERT revoked)'
 );
 
 reset role;
 
 select rls_check.expect(
-  (select count(*) from public.inquiries
-    where email = 'rls-check-buyer@example.test') = 1,
-  'anon valid inquiry was inserted (and is rolled back later)'
+  not exists(
+    select 1 from public.inquiries
+    where email = 'rls-check-buyer@example.test'
+  ),
+  'anon inquiry insert left no row'
+);
+
+select rls_check.expect(
+  exists(
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'inquiries'
+      and policyname = 'inquiries_public_insert'
+      and 'anon' = any(roles::text[])
+  ),
+  'inquiries_public_insert policy remains in place for anon'
 );
 
 -- 4. Owner sees own drafts ---------------------------------------------------
@@ -324,8 +295,26 @@ select rls_check.expect(
 
 select rls_check.expect(
   (select count(*) from public.inquiries
-    where email = 'rls-check-buyer@example.test') = 1,
-  'owner sees their own inquiries (anon test insert)'
+    where id = 'e0000000-0000-0000-0000-000000000001') = 1,
+  'owner sees their own inquiry fixture'
+);
+
+select rls_check.expect_affected(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('a0000000-0000-0000-0000-000000000001',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+       'Fake Owner Buyer', 'rls-check-owner-buyer@example.test',
+       'Fake owner inquiry', 'new')$$,
+  1,
+  'owner can still insert an inquiry'
+);
+
+select rls_check.expect(
+  (select count(*) from public.inquiries
+    where email = 'rls-check-owner-buyer@example.test') = 1,
+  'owner sees the inquiry they inserted'
 );
 
 set local request.jwt.claims =
@@ -1285,6 +1274,275 @@ select rls_check.expect(
     from public.properties
    where id = 'f0000000-0000-0000-0000-000000000009'),
   'active INSERT ignores client-supplied published_at'
+);
+
+reset role;
+
+-- 20. Phase 0 public views, grants and property_condition --------------------
+
+select rls_check.expect(
+  exists(
+    select 1
+    from pg_extension e
+    join pg_namespace n on n.oid = e.extnamespace
+    where e.extname = 'pg_trgm'
+      and n.nspname = 'extensions'
+  ),
+  'pg_trgm extension is installed in extensions schema'
+);
+
+select rls_check.expect(
+  (select count(*)
+    from pg_indexes
+    where schemaname = 'public'
+      and tablename = 'properties'
+      and indexname in (
+        'idx_properties_title_trgm',
+        'idx_properties_city_trgm',
+        'idx_properties_area_name_trgm'
+      )
+      and indexdef ilike '%using gin%'
+      and indexdef ilike '%gin_trgm_ops%') = 3,
+  'trigram GIN indexes exist on title, city and area_name'
+);
+
+select rls_check.expect(
+  exists(
+    select 1 from pg_constraint
+    where conname = 'properties_property_condition_check'
+      and conrelid = 'public.properties'::regclass
+      and contype = 'c'
+  ),
+  'properties_property_condition_check exists'
+);
+
+set local role anon;
+
+select rls_check.expect(
+  (select 'security_invoker=true' = any(coalesce(reloptions, array[]::text[]))
+    from pg_class where oid = 'public.active_properties'::regclass),
+  'active_properties uses security_invoker=true'
+);
+
+select rls_check.expect(
+  (select 'security_invoker=true' = any(coalesce(reloptions, array[]::text[]))
+    from pg_class where oid = 'public.agent_contacts'::regclass),
+  'agent_contacts uses security_invoker=true'
+);
+
+select rls_check.expect(
+  (select string_agg(attname, ',' order by attnum)
+    from pg_attribute
+    where attrelid = 'public.active_properties'::regclass
+      and attnum > 0
+      and not attisdropped)
+  = 'id,agent_id,slug,title,description,listing_type,property_type,price,'
+    'price_period,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,'
+    'province,city,barangay,area_name,amenities,is_featured,furnishing,'
+    'youtube_video_id,published_at,cover_image_path,property_condition',
+  'active_properties exposes exactly the intended columns'
+);
+
+select rls_check.expect(
+  (select string_agg(attname, ',' order by attnum)
+    from pg_attribute
+    where attrelid = 'public.agent_contacts'::regclass
+      and attnum > 0
+      and not attisdropped)
+  = 'id,full_name,phone,email,whatsapp,messenger_username,photo_path',
+  'agent_contacts exposes exactly the intended columns'
+);
+
+select rls_check.expect(
+  (select count(*) from public.active_properties
+    where id = 'a0000000-0000-0000-0000-000000000001') = 1,
+  'anon sees the active fixture property in active_properties'
+);
+
+select rls_check.expect(
+  (select count(*) from public.active_properties
+    where id in (
+      'a0000000-0000-0000-0000-000000000002',
+      'a0000000-0000-0000-0000-000000000003',
+      'a0000000-0000-0000-0000-000000000004',
+      'a0000000-0000-0000-0000-000000000005',
+      'c0000000-0000-0000-0000-000000000001',
+      'f0000000-0000-0000-0000-000000000001'
+    )) = 0,
+  'anon sees zero non-active fixture properties in active_properties'
+);
+
+select rls_check.expect(
+  (select cover_image_path from public.active_properties
+    where id = 'a0000000-0000-0000-0000-000000000001')
+  = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000002.webp',
+  'active_properties returns the cover image path for the active fixture'
+);
+
+select rls_check.expect(
+  not exists(
+    select 1 from public.properties p
+    where p.id not in (select id from public.active_properties)
+  ),
+  'anon sees no active base property missing from active_properties'
+);
+
+select rls_check.expect(
+  (select count(*) from public.agent_contacts
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      and full_name = 'Fake Owner Agent'
+      and phone = '0000000000'
+      and email = 'owner@example.test'
+      and messenger_username = 'valid.name') = 1,
+  'anon sees the active owner in agent_contacts with contact fields'
+);
+
+select rls_check.expect(
+  (select count(*) from public.agent_contacts
+    where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') = 1,
+  'anon sees the active other agent in agent_contacts'
+);
+
+select rls_check.expect(
+  (select count(*) from public.agent_contacts
+    where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc') = 0,
+  'anon does not see inactive agents in agent_contacts'
+);
+
+select rls_check.expect_denied(
+  'select latitude from public.properties limit 1',
+  'anon cannot SELECT properties.latitude from base table'
+);
+
+select rls_check.expect_denied(
+  'select longitude from public.properties limit 1',
+  'anon cannot SELECT properties.longitude from base table'
+);
+
+select rls_check.expect_denied(
+  'select user_id from public.agents limit 1',
+  'anon cannot SELECT agents.user_id from base table'
+);
+
+select rls_check.expect_denied(
+  'select is_active from public.agents limit 1',
+  'anon cannot SELECT agents.is_active from base table'
+);
+
+select rls_check.expect_denied(
+  'select slug from public.agents limit 1',
+  'anon cannot SELECT agents.slug from base table'
+);
+
+select rls_check.expect_denied(
+  'select bio from public.agents limit 1',
+  'anon cannot SELECT agents.bio from base table'
+);
+
+select rls_check.expect_denied(
+  'select facebook_url from public.agents limit 1',
+  'anon cannot SELECT agents.facebook_url from base table'
+);
+
+select rls_check.expect_denied(
+  'select prc_license_no from public.agents limit 1',
+  'anon cannot SELECT agents.prc_license_no from base table'
+);
+
+select rls_check.expect_denied(
+  'select created_at from public.agents limit 1',
+  'anon cannot SELECT agents.created_at from base table'
+);
+
+select rls_check.expect(
+  (select count(*) from public.agents
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      and full_name = 'Fake Owner Agent'
+      and phone = '0000000000'
+      and email = 'owner@example.test'
+      and messenger_username = 'valid.name') = 1,
+  'anon can still SELECT the allowed contact columns from base agents'
+);
+
+select rls_check.expect_error(
+  'select user_id from public.agent_contacts limit 1',
+  'agent_contacts view does not expose user_id'
+);
+
+select rls_check.expect_error(
+  'select is_active from public.agent_contacts limit 1',
+  'agent_contacts view does not expose is_active'
+);
+
+select rls_check.expect_error(
+  'select latitude from public.active_properties limit 1',
+  'active_properties view does not expose latitude'
+);
+
+select rls_check.expect_error(
+  'select longitude from public.active_properties limit 1',
+  'active_properties view does not expose longitude'
+);
+
+reset role;
+
+select rls_check.expect(
+  not exists(
+    select 1
+    from public.active_properties ap
+    join public.properties p on p.id = ap.id
+    where p.status <> 'active'
+  ),
+  'active_properties contains no non-active base rows'
+);
+
+-- Owner keeps coordinates and full admin access.
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select rls_check.expect(
+  (select latitude = 45.0 and longitude = -73.0
+    from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000001'),
+  'owner can still read latitude and longitude'
+);
+
+select rls_check.expect_affected(
+  $$update public.properties
+    set title = 'Fake Active Admin Edit'
+    where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  1,
+  'owner can still update properties through admin'
+);
+
+select rls_check.expect_affected(
+  $$update public.properties
+    set property_condition = 'brand_new'
+    where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  1,
+  'owner can set a valid property_condition'
+);
+
+select rls_check.expect(
+  (select property_condition = 'brand_new' from public.active_properties
+    where id = 'a0000000-0000-0000-0000-000000000001'),
+  'active_properties exposes property_condition'
+);
+
+select rls_check.expect_error(
+  $$update public.properties
+    set property_condition = 'used'
+    where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  'invalid property_condition is rejected'
+);
+
+select rls_check.expect_affected(
+  $$update public.properties
+    set property_condition = null
+    where id = 'a0000000-0000-0000-0000-000000000001'$$,
+  1,
+  'property_condition is optional and accepts null'
 );
 
 reset role;
