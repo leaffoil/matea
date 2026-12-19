@@ -319,8 +319,8 @@ export type Database = {
     Views: {
       active_properties: {
         Row: {
-          agent_id: string
-          amenities: string[]
+          agent_id: string | null
+          amenities: string[] | null
           area_name: string | null
           barangay: string | null
           bathrooms: number | null
@@ -330,19 +330,19 @@ export type Database = {
           description: string | null
           floor_area_sqm: number | null
           furnishing: Database["public"]["Enums"]["furnishing_type"] | null
-          id: string
-          is_featured: boolean
-          listing_type: Database["public"]["Enums"]["listing_type"]
+          id: string | null
+          is_featured: boolean | null
+          listing_type: Database["public"]["Enums"]["listing_type"] | null
           lot_area_sqm: number | null
           parking_slots: number | null
-          price: number
+          price: number | null
           price_period: string | null
           property_condition: string | null
-          property_type: Database["public"]["Enums"]["property_type"]
+          property_type: Database["public"]["Enums"]["property_type"] | null
           province: string | null
           published_at: string | null
-          slug: string
-          title: string
+          slug: string | null
+          title: string | null
           youtube_video_id: string | null
         }
         ComputedFields: never
@@ -420,8 +420,8 @@ export type Database = {
       agent_contacts: {
         Row: {
           email: string | null
-          full_name: string
-          id: string
+          full_name: string | null
+          id: string | null
           messenger_username: string | null
           phone: string | null
           photo_path: string | null
