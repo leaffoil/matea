@@ -4,8 +4,9 @@
 -- - active_properties filters properties to status = 'active'; its cover
 --   subquery is also subject to property_images RLS.
 -- - agent_contacts relies on agents RLS (agents_public_select: is_active = true)
---   for active-only rows. It intentionally does not reference is_active in the
---   view body, so anon does not need (and does not get) SELECT on is_active.
+--   for active-only rows. is_active is deliberately not in the view predicate
+--   because RLS handles it, so anon does not need (and does not get) SELECT on
+--   is_active.
 --
 -- The anon base-table grants on agents are narrowed to the same seven columns
 -- used by agent_contacts; excluded/internal agent columns become permission
@@ -60,6 +61,8 @@ where p.status = 'active';
 create view public.agent_contacts
 with (security_invoker = true)
 as
+-- is_active is deliberately not in this view predicate; agents_public_select
+-- RLS filters to active agents without requiring anon SELECT on is_active.
 select
   a.id,
   a.full_name,
