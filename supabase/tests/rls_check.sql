@@ -251,6 +251,27 @@ select rls_check.expect_denied(
 );
 
 reset role;
+grant insert (property_id, agent_id, name, email, phone, message, status)
+  on public.inquiries to anon;
+set local role anon;
+
+-- The inquiries_public_insert policy reads agents.is_active, which anon cannot
+-- select since migration B (20261219000002_public_views.sql), so the policy
+-- itself raises 42501 even with INSERT re-granted.
+select rls_check.expect_denied(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('a0000000-0000-0000-0000-000000000001',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+       'Fake Valid Buyer', 'rls-check-buyer-regranted@example.test',
+       'Fake valid inquiry', 'new')$$,
+  'anon cannot insert an inquiry even with INSERT re-granted (policy reads agents.is_active)'
+);
+
+reset role;
+revoke insert (property_id, agent_id, name, email, phone, message, status)
+  on public.inquiries from anon;
 
 select rls_check.expect(
   not exists(
