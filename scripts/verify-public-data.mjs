@@ -145,7 +145,7 @@ async function checkPermissionDenied(label, path) {
 }
 
 async function checkActiveRowsMatchBase() {
-  const view = await restGet('active_properties ids', 'active_properties?select=id')
+  const view = await restGet('active_properties ids', 'active_properties?select=id,agent_id')
   const base = await restGet('base active property ids', 'properties?select=id,status')
 
   if (
@@ -166,7 +166,9 @@ async function checkActiveRowsMatchBase() {
 
   const viewIds = view.body.map((row) => row.id).sort()
   const baseIds = base.body.map((row) => row.id).sort()
-  if (JSON.stringify(viewIds) === JSON.stringify(baseIds)) {
+  if (viewIds.length === 0 || baseIds.length === 0) {
+    fail('active_properties/base properties comparison is empty')
+  } else if (JSON.stringify(viewIds) === JSON.stringify(baseIds)) {
     pass('active_properties ids match the active rows visible to anon')
   } else {
     fail('active_properties ids do not match the active rows visible to anon')
@@ -191,7 +193,9 @@ async function checkAgentRowsMatchBase() {
 
   const viewIds = view.body.map((row) => row.id).sort()
   const baseIds = base.body.map((row) => row.id).sort()
-  if (JSON.stringify(viewIds) === JSON.stringify(baseIds)) {
+  if (viewIds.length === 0 || baseIds.length === 0) {
+    fail('agent_contacts/base agents comparison is empty')
+  } else if (JSON.stringify(viewIds) === JSON.stringify(baseIds)) {
     pass('agent_contacts ids match the active agent rows visible to anon')
   } else {
     fail('agent_contacts ids do not match the active agent rows visible to anon')
@@ -199,9 +203,10 @@ async function checkAgentRowsMatchBase() {
 }
 
 async function checkAnonInquiryInsert(activeRows) {
-  const property = activeRows[0] ?? {
-    id: '00000000-0000-0000-0000-000000000000',
-    agent_id: '00000000-0000-0000-0000-000000000000',
+  const property = activeRows[0]
+  if (!property?.id || !property?.agent_id) {
+    fail('cannot check anon inquiry insert without an active property from seed data')
+    return
   }
   const email = `verify-public-data-${crypto.randomUUID().slice(0, 8)}@example.test`
   const response = await fetch(`${baseUrl}/rest/v1/inquiries`, {
@@ -231,10 +236,17 @@ async function checkAnonInquiryInsert(activeRows) {
   }
 
   const code = body && !Array.isArray(body) ? body.code : null
-  if (code === '42501' || response.status === 401 || response.status === 403) {
-    pass(`anon inquiry insert is denied (HTTP ${response.status}, code ${code ?? 'none'})`)
+  const message =
+    body && !Array.isArray(body) && typeof body.message === 'string' ? body.message : ''
+  const isPermissionDenied = code === '42501' || response.status === 401 || response.status === 403
+  if (isPermissionDenied && message.includes('inquiries')) {
+    pass(
+      `anon inquiry insert is denied on inquiries (HTTP ${response.status}, code ${code ?? 'none'})`,
+    )
   } else {
-    fail('anon inquiry insert failed for a reason other than permission denied')
+    fail(
+      `anon inquiry insert denial did not mention inquiries (HTTP ${response.status}, message: ${message || 'none'})`,
+    )
   }
 }
 
