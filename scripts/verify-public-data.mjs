@@ -227,25 +227,24 @@ async function checkAnonInquiryInsert(activeRows) {
   console.log(`anon inquiry insert body: ${text}`)
   const body = parseJson(text)
 
-  if (response.ok) {
+  const is2xx = response.status >= 200 && response.status < 300
+  if (is2xx) {
     if (Array.isArray(body) && typeof body[0]?.id === 'string') {
       createdInquiryId = body[0].id
     }
-    fail('anon inquiry insert succeeded')
+    fail(`anon inquiry insert unexpectedly succeeded (HTTP ${response.status})`)
     return
   }
 
   const code = body && !Array.isArray(body) ? body.code : null
-  const message =
-    body && !Array.isArray(body) && typeof body.message === 'string' ? body.message : ''
-  const isPermissionDenied = code === '42501' || response.status === 401 || response.status === 403
-  if (isPermissionDenied && message.includes('inquiries')) {
-    pass(
-      `anon inquiry insert is denied on inquiries (HTTP ${response.status}, code ${code ?? 'none'})`,
-    )
+  // PostgREST may report the agents table first, because the
+  // inquiries_public_insert policy reads agents.is_active, which anon can no
+  // longer select.
+  if (code === '42501' && (response.status === 401 || response.status === 403)) {
+    pass(`anon inquiry insert is denied (HTTP ${response.status}, code 42501)`)
   } else {
     fail(
-      `anon inquiry insert denial did not mention inquiries (HTTP ${response.status}, message: ${message || 'none'})`,
+      `anon inquiry insert was not denied with 42501 (HTTP ${response.status}, code ${code ?? 'none'})`,
     )
   }
 }
