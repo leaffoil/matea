@@ -17,6 +17,10 @@ const LIST_COLUMNS =
 export const DETAIL_COLUMNS =
   'id,agent_id,title,slug,status,listing_type,property_type,price,price_period,furnishing,property_condition,description,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,latitude,longitude,amenities,youtube_video_id,updated_at'
 
+// Never use DETAIL_COLUMNS for anon queries: it includes columns anon cannot SELECT.
+export const PUBLIC_PROPERTY_COLUMNS =
+  'id,agent_id,slug,title,description,listing_type,property_type,price,price_period,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,amenities,is_featured,furnishing,youtube_video_id,published_at,cover_image_path,property_condition'
+
 export type PropertyListItem = Pick<
   PropertyRow,
   | 'id'

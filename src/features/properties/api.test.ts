@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canPreviewProperty, toInsertPayload, toRowPayload } from './api'
+import { PUBLIC_PROPERTY_COLUMNS, canPreviewProperty, toInsertPayload, toRowPayload } from './api'
 import type { PropertyFormValues } from './schema'
 
 function baseValues(overrides: Partial<PropertyFormValues> = {}): PropertyFormValues {
@@ -124,5 +124,13 @@ describe('canPreviewProperty', () => {
     expect(canPreviewProperty(undefined, 'owner-id')).toBe(false)
     expect(canPreviewProperty(property, undefined)).toBe(false)
     expect(canPreviewProperty(property, null)).toBe(false)
+  })
+})
+
+describe('PUBLIC_PROPERTY_COLUMNS', () => {
+  it('excludes latitude and longitude', () => {
+    const columns = PUBLIC_PROPERTY_COLUMNS.split(',')
+    expect(columns).not.toContain('latitude')
+    expect(columns).not.toContain('longitude')
   })
 })
