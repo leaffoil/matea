@@ -455,6 +455,17 @@ export type Database = {
         Args: { p_image_ids: string[]; p_property_id: string }
         Returns: undefined
       }
+      submit_inquiry: {
+        Args: {
+          p_agent_id: string
+          p_email: string
+          p_message: string
+          p_name: string
+          p_phone: string
+          p_property_id: string
+        }
+        Returns: string
+      }
     }
     Enums: {
       furnishing_type: "unfurnished" | "semi_furnished" | "fully_furnished"
