@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toRowPayload } from './api'
+import { PUBLIC_PROPERTY_COLUMNS, canPreviewProperty, toInsertPayload, toRowPayload } from './api'
 import type { PropertyFormValues } from './schema'
 
 function baseValues(overrides: Partial<PropertyFormValues> = {}): PropertyFormValues {
@@ -12,6 +12,7 @@ function baseValues(overrides: Partial<PropertyFormValues> = {}): PropertyFormVa
     price: 1000000,
     price_period: null,
     furnishing: null,
+    property_condition: null,
     bedrooms: null,
     bathrooms: null,
     parking_slots: null,
@@ -71,6 +72,13 @@ describe('toRowPayload', () => {
     expect(payload.price_period).toBe('yearly')
   })
 
+  it('includes optional property_condition and defaults it to null', () => {
+    expect(toRowPayload(baseValues()).property_condition).toBeNull()
+    expect(toRowPayload(baseValues({ property_condition: 'resale' })).property_condition).toBe(
+      'resale',
+    )
+  })
+
   it('turns empty and whitespace strings into null', () => {
     const payload = toRowPayload(
       baseValues({
@@ -88,5 +96,41 @@ describe('toRowPayload', () => {
     expect(payload.city).toBeNull()
     expect(payload.barangay).toBeNull()
     expect(payload.area_name).toBeNull()
+  })
+})
+
+describe('published_at ownership', () => {
+  it('omits published_at from update payloads', () => {
+    expect('published_at' in toRowPayload(baseValues({ status: 'active' }))).toBe(false)
+  })
+
+  it('omits published_at from insert payloads, including active listings', () => {
+    const payload = toInsertPayload(baseValues({ status: 'active' }), 'agent-id')
+    expect('published_at' in payload).toBe(false)
+    expect(payload.agent_id).toBe('agent-id')
+  })
+})
+
+describe('canPreviewProperty', () => {
+  const property = { agent_id: 'owner-id' }
+
+  it('allows only the owning agent', () => {
+    expect(canPreviewProperty(property, 'owner-id')).toBe(true)
+    expect(canPreviewProperty(property, 'other-id')).toBe(false)
+  })
+
+  it('denies missing properties or agents', () => {
+    expect(canPreviewProperty(null, 'owner-id')).toBe(false)
+    expect(canPreviewProperty(undefined, 'owner-id')).toBe(false)
+    expect(canPreviewProperty(property, undefined)).toBe(false)
+    expect(canPreviewProperty(property, null)).toBe(false)
+  })
+})
+
+describe('PUBLIC_PROPERTY_COLUMNS', () => {
+  it('excludes latitude and longitude', () => {
+    const columns = PUBLIC_PROPERTY_COLUMNS.split(',')
+    expect(columns).not.toContain('latitude')
+    expect(columns).not.toContain('longitude')
   })
 })

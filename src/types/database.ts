@@ -131,7 +131,21 @@ export type Database = {
             foreignKeyName: "inquiries_agent_id_fkey"
             columns: ["agent_id"]
             isOneToOne: false
+            referencedRelation: "agent_contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inquiries_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
             referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inquiries_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: false
+            referencedRelation: "active_properties"
             referencedColumns: ["id"]
           },
           {
@@ -165,6 +179,7 @@ export type Database = {
           parking_slots: number | null
           price: number
           price_period: string | null
+          property_condition: string | null
           property_type: Database["public"]["Enums"]["property_type"]
           province: string | null
           published_at: string | null
@@ -196,6 +211,7 @@ export type Database = {
           parking_slots?: number | null
           price: number
           price_period?: string | null
+          property_condition?: string | null
           property_type: Database["public"]["Enums"]["property_type"]
           province?: string | null
           published_at?: string | null
@@ -226,6 +242,7 @@ export type Database = {
           parking_slots?: number | null
           price?: number
           price_period?: string | null
+          property_condition?: string | null
           property_type?: Database["public"]["Enums"]["property_type"]
           province?: string | null
           published_at?: string | null
@@ -236,6 +253,13 @@ export type Database = {
           youtube_video_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "properties_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agent_contacts"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "properties_agent_id_fkey"
             columns: ["agent_id"]
@@ -279,6 +303,13 @@ export type Database = {
             foreignKeyName: "property_images_property_id_fkey"
             columns: ["property_id"]
             isOneToOne: false
+            referencedRelation: "active_properties"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "property_images_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: false
             referencedRelation: "properties"
             referencedColumns: ["id"]
           },
@@ -286,10 +317,155 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      active_properties: {
+        Row: {
+          agent_id: string | null
+          amenities: string[] | null
+          area_name: string | null
+          barangay: string | null
+          bathrooms: number | null
+          bedrooms: number | null
+          city: string | null
+          cover_image_path: string | null
+          description: string | null
+          floor_area_sqm: number | null
+          furnishing: Database["public"]["Enums"]["furnishing_type"] | null
+          id: string | null
+          is_featured: boolean | null
+          listing_type: Database["public"]["Enums"]["listing_type"] | null
+          lot_area_sqm: number | null
+          parking_slots: number | null
+          price: number | null
+          price_period: string | null
+          property_condition: string | null
+          property_type: Database["public"]["Enums"]["property_type"] | null
+          province: string | null
+          published_at: string | null
+          slug: string | null
+          title: string | null
+          youtube_video_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string | null
+          amenities?: string[] | null
+          area_name?: string | null
+          barangay?: string | null
+          bathrooms?: number | null
+          bedrooms?: number | null
+          city?: string | null
+          cover_image_path?: never
+          description?: string | null
+          floor_area_sqm?: number | null
+          furnishing?: Database["public"]["Enums"]["furnishing_type"] | null
+          id?: string | null
+          is_featured?: boolean | null
+          listing_type?: Database["public"]["Enums"]["listing_type"] | null
+          lot_area_sqm?: number | null
+          parking_slots?: number | null
+          price?: number | null
+          price_period?: string | null
+          property_condition?: string | null
+          property_type?: Database["public"]["Enums"]["property_type"] | null
+          province?: string | null
+          published_at?: string | null
+          slug?: string | null
+          title?: string | null
+          youtube_video_id?: string | null
+        }
+        Update: {
+          agent_id?: string | null
+          amenities?: string[] | null
+          area_name?: string | null
+          barangay?: string | null
+          bathrooms?: number | null
+          bedrooms?: number | null
+          city?: string | null
+          cover_image_path?: never
+          description?: string | null
+          floor_area_sqm?: number | null
+          furnishing?: Database["public"]["Enums"]["furnishing_type"] | null
+          id?: string | null
+          is_featured?: boolean | null
+          listing_type?: Database["public"]["Enums"]["listing_type"] | null
+          lot_area_sqm?: number | null
+          parking_slots?: number | null
+          price?: number | null
+          price_period?: string | null
+          property_condition?: string | null
+          property_type?: Database["public"]["Enums"]["property_type"] | null
+          province?: string | null
+          published_at?: string | null
+          slug?: string | null
+          title?: string | null
+          youtube_video_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "properties_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agent_contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "properties_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_contacts: {
+        Row: {
+          email: string | null
+          full_name: string | null
+          id: string | null
+          messenger_username: string | null
+          phone: string | null
+          photo_path: string | null
+          whatsapp: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          email?: string | null
+          full_name?: string | null
+          id?: string | null
+          messenger_username?: string | null
+          phone?: string | null
+          photo_path?: string | null
+          whatsapp?: string | null
+        }
+        Update: {
+          email?: string | null
+          full_name?: string | null
+          id?: string | null
+          messenger_username?: string | null
+          phone?: string | null
+          photo_path?: string | null
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       current_agent_id: { Args: Record<PropertyKey, never>; Returns: string }
+      reorder_property_images: {
+        Args: { p_image_ids: string[]; p_property_id: string }
+        Returns: undefined
+      }
+      submit_inquiry: {
+        Args: {
+          p_agent_id: string
+          p_email: string
+          p_message: string
+          p_name: string
+          p_phone: string
+          p_property_id: string
+        }
+        Returns: string
+      }
     }
     Enums: {
       furnishing_type: "unfurnished" | "semi_furnished" | "fully_furnished"

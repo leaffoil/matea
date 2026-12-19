@@ -8,6 +8,7 @@ import {
   type PropertyFormInput,
   type PropertyFormValues,
 } from './schema'
+import { PUBLISH_INCOMPLETE_MESSAGE, SAVE_ERROR_MESSAGE } from './errors'
 import { maybeWarnHouseLot } from './utils/location-warning'
 
 const inputClass =
@@ -75,9 +76,13 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
 
     try {
       await onSave(values)
-    } catch {
+    } catch (error) {
       // Never surface raw errors, form data, or session details.
-      setSaveError("Couldn't save. Check your connection and try again.")
+      setSaveError(
+        error instanceof Error && error.message === PUBLISH_INCOMPLETE_MESSAGE
+          ? PUBLISH_INCOMPLETE_MESSAGE
+          : SAVE_ERROR_MESSAGE,
+      )
     }
   })
 
@@ -161,6 +166,23 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
               <option value="unfurnished">Unfurnished</option>
               <option value="semi_furnished">Semi-furnished</option>
               <option value="fully_furnished">Fully furnished</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="property_condition" className={labelClass}>
+              Property condition
+            </label>
+            <select
+              id="property_condition"
+              className={inputClass}
+              {...register('property_condition')}
+            >
+              <option value="">Not specified</option>
+              <option value="brand_new">Brand new</option>
+              <option value="resale">Resale</option>
+              <option value="pre_selling">Pre-selling</option>
+              <option value="under_construction">Under construction</option>
             </select>
           </div>
         </div>

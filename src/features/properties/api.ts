@@ -5,18 +5,21 @@ import { slugify } from './utils/slug'
 import { roundCoord } from './utils/location-warning'
 import { extractYoutubeId } from './utils/youtube'
 import type { PropertyFormValues } from './schema'
+import { propertyErrorMessage, SAVE_ERROR_MESSAGE, STATUS_ERROR_MESSAGE } from './errors'
 
 type PropertyRow = Database['public']['Tables']['properties']['Row']
-type PropertyStatus = Database['public']['Enums']['property_status']
+export type PropertyStatus = Database['public']['Enums']['property_status']
 type PropertyInsert = Database['public']['Tables']['properties']['Insert']
 
 const LIST_COLUMNS =
   'id,title,slug,status,listing_type,property_type,price,price_period,city,area_name,updated_at'
 
 export const DETAIL_COLUMNS =
-  'id,title,slug,status,listing_type,property_type,price,price_period,furnishing,description,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,latitude,longitude,amenities,youtube_video_id,updated_at'
+  'id,agent_id,title,slug,status,listing_type,property_type,price,price_period,furnishing,property_condition,description,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,latitude,longitude,amenities,youtube_video_id,updated_at'
 
-const SAVE_ERROR = "Couldn't save. Check your connection and try again."
+// Never use DETAIL_COLUMNS for anon queries: it includes columns anon cannot SELECT.
+export const PUBLIC_PROPERTY_COLUMNS =
+  'id,agent_id,slug,title,description,listing_type,property_type,price,price_period,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,amenities,is_featured,furnishing,youtube_video_id,published_at,cover_image_path,property_condition'
 
 export type PropertyListItem = Pick<
   PropertyRow,
@@ -36,6 +39,7 @@ export type PropertyListItem = Pick<
 export type PropertyDetail = Pick<
   PropertyRow,
   | 'id'
+  | 'agent_id'
   | 'title'
   | 'slug'
   | 'status'
@@ -44,6 +48,7 @@ export type PropertyDetail = Pick<
   | 'price'
   | 'price_period'
   | 'furnishing'
+  | 'property_condition'
   | 'description'
   | 'bedrooms'
   | 'bathrooms'
@@ -78,6 +83,13 @@ export function useProperties(statusFilter?: PropertyStatus) {
   })
 }
 
+export function canPreviewProperty(
+  property: Pick<PropertyDetail, 'agent_id'> | null | undefined,
+  agentId: string | null | undefined,
+): boolean {
+  return Boolean(property && agentId && property.agent_id === agentId)
+}
+
 export function useProperty(id: string | undefined) {
   return useQuery({
     queryKey: ['property', id],
@@ -104,6 +116,7 @@ export function toRowPayload(values: PropertyFormValues) {
     price: values.price ?? 0,
     price_period: values.listing_type === 'rent' ? (values.price_period ?? null) : null,
     furnishing: values.furnishing ?? null,
+    property_condition: values.property_condition ?? null,
     bedrooms: values.bedrooms ?? null,
     bathrooms: values.bathrooms ?? null,
     parking_slots: values.parking_slots ?? null,
@@ -120,19 +133,22 @@ export function toRowPayload(values: PropertyFormValues) {
   }
 }
 
+export function toInsertPayload(values: PropertyFormValues, agentId: string): PropertyInsert {
+  return {
+    ...toRowPayload(values),
+    agent_id: agentId,
+    slug: slugify(values.title),
+  }
+}
+
 export function useCreateProperty(agentId: string | undefined) {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: async (values: PropertyFormValues) => {
-      if (!agentId) throw new Error(SAVE_ERROR)
+      if (!agentId) throw new Error(SAVE_ERROR_MESSAGE)
 
-      const buildInsert = (): PropertyInsert => ({
-        ...toRowPayload(values),
-        agent_id: agentId,
-        slug: slugify(values.title),
-        published_at: values.status === 'active' ? new Date().toISOString() : null,
-      })
+      const buildInsert = (): PropertyInsert => toInsertPayload(values, agentId)
 
       let { data, error } = await supabase
         .from('properties')
@@ -149,7 +165,7 @@ export function useCreateProperty(agentId: string | undefined) {
           .single())
       }
 
-      if (error) throw new Error(SAVE_ERROR)
+      if (error) throw new Error(propertyErrorMessage(error, SAVE_ERROR_MESSAGE))
       return data
     },
     onSuccess: () => {
@@ -163,7 +179,7 @@ export function useUpdateProperty(id: string | undefined) {
 
   return useMutation({
     mutationFn: async (values: PropertyFormValues) => {
-      if (!id) throw new Error(SAVE_ERROR)
+      if (!id) throw new Error(SAVE_ERROR_MESSAGE)
 
       // slug and agent_id are intentionally omitted so neither can change.
       const { data, error } = await supabase
@@ -172,23 +188,36 @@ export function useUpdateProperty(id: string | undefined) {
         .eq('id', id)
         .select(LIST_COLUMNS)
         .single()
-      if (error) throw new Error(SAVE_ERROR)
-
-      // Set published_at once, the first time the listing becomes active.
-      if (values.status === 'active') {
-        const { error: publishError } = await supabase
-          .from('properties')
-          .update({ published_at: new Date().toISOString() })
-          .eq('id', id)
-          .is('published_at', null)
-        if (publishError) throw new Error(SAVE_ERROR)
-      }
+      if (error) throw new Error(propertyErrorMessage(error, SAVE_ERROR_MESSAGE))
 
       return data
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['properties'] })
       void queryClient.invalidateQueries({ queryKey: ['property', id] })
+    },
+  })
+}
+
+export function useSetPropertyStatus() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: PropertyStatus }) => {
+      if (!id) throw new Error(STATUS_ERROR_MESSAGE)
+
+      const { data, error } = await supabase
+        .from('properties')
+        .update({ status })
+        .eq('id', id)
+        .select(LIST_COLUMNS)
+        .single()
+      if (error) throw new Error(propertyErrorMessage(error, STATUS_ERROR_MESSAGE))
+      return data
+    },
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ['properties'] })
+      void queryClient.invalidateQueries({ queryKey: ['property', variables.id] })
     },
   })
 }

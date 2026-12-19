@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/auth-context'
 import { useCurrentAgent } from '@/features/auth/use-current-agent'
@@ -8,7 +9,7 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
   }`
 
-export function AdminLayout() {
+export function AdminLayout({ children }: { children?: ReactNode }) {
   const { signOut } = useAuth()
   const { data: agent } = useCurrentAgent()
   const navigate = useNavigate()
@@ -49,9 +50,7 @@ export function AdminLayout() {
           </NavLink>
         </nav>
 
-        <main className="min-w-0 flex-1">
-          <Outlet />
-        </main>
+        <main className="min-w-0 flex-1">{children ?? <Outlet />}</main>
       </div>
     </div>
   )

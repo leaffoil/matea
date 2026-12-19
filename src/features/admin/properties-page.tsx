@@ -148,13 +148,21 @@ export function PropertiesPage() {
                       <StatusBadge status={property.status} />
                     </td>
                     <td className="px-4 py-3 text-slate-600">{formatDate(property.updated_at)}</td>
-                    <td className="px-4 py-3 text-right">
-                      <Link
-                        to={`/admin/properties/${property.id}/edit`}
-                        className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        Edit
-                      </Link>
+                    <td className="px-4 py-3">
+                      <div className="flex justify-end gap-2">
+                        <Link
+                          to={`/admin/properties/${property.id}/preview`}
+                          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          Preview
+                        </Link>
+                        <Link
+                          to={`/admin/properties/${property.id}/edit`}
+                          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          Edit
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -172,16 +180,24 @@ export function PropertiesPage() {
                 <p className="mt-2 text-sm text-slate-700">
                   {formatPrice(property.price, property.price_period)}
                 </p>
-                <div className="mt-3 flex items-center justify-between">
+                <div className="mt-3 flex items-center justify-between gap-2">
                   <span className="text-xs text-slate-500">
                     Updated {formatDate(property.updated_at)}
                   </span>
-                  <Link
-                    to={`/admin/properties/${property.id}/edit`}
-                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-                  >
-                    Edit
-                  </Link>
+                  <div className="flex gap-2">
+                    <Link
+                      to={`/admin/properties/${property.id}/preview`}
+                      className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      Preview
+                    </Link>
+                    <Link
+                      to={`/admin/properties/${property.id}/edit`}
+                      className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      Edit
+                    </Link>
+                  </div>
                 </div>
               </li>
             ))}
