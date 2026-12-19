@@ -15,7 +15,7 @@ const LIST_COLUMNS =
   'id,title,slug,status,listing_type,property_type,price,price_period,city,area_name,updated_at'
 
 export const DETAIL_COLUMNS =
-  'id,agent_id,title,slug,status,listing_type,property_type,price,price_period,furnishing,description,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,latitude,longitude,amenities,youtube_video_id,updated_at'
+  'id,agent_id,title,slug,status,listing_type,property_type,price,price_period,furnishing,property_condition,description,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,latitude,longitude,amenities,youtube_video_id,updated_at'
 
 export type PropertyListItem = Pick<
   PropertyRow,
@@ -44,6 +44,7 @@ export type PropertyDetail = Pick<
   | 'price'
   | 'price_period'
   | 'furnishing'
+  | 'property_condition'
   | 'description'
   | 'bedrooms'
   | 'bathrooms'
@@ -111,6 +112,7 @@ export function toRowPayload(values: PropertyFormValues) {
     price: values.price ?? 0,
     price_period: values.listing_type === 'rent' ? (values.price_period ?? null) : null,
     furnishing: values.furnishing ?? null,
+    property_condition: values.property_condition ?? null,
     bedrooms: values.bedrooms ?? null,
     bathrooms: values.bathrooms ?? null,
     parking_slots: values.parking_slots ?? null,

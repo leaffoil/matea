@@ -11,6 +11,7 @@ function validValues(overrides: Record<string, unknown> = {}) {
     price: 1000000,
     price_period: undefined,
     furnishing: undefined,
+    property_condition: undefined,
     bedrooms: 3,
     bathrooms: 2,
     parking_slots: 1,
@@ -61,6 +62,18 @@ describe('propertySchema', () => {
     if (!result.success) {
       expect(result.error.issues.some((i) => i.path.includes('price_period'))).toBe(true)
     }
+  })
+
+  it('property_condition is optional and accepts the allowed values', () => {
+    for (const condition of ['brand_new', 'resale', 'pre_selling', 'under_construction']) {
+      expect(propertySchema.safeParse(validValues({ property_condition: condition })).success).toBe(
+        true,
+      )
+    }
+    expect(propertySchema.safeParse(validValues({ property_condition: '' })).success).toBe(true)
+    expect(propertySchema.safeParse(validValues({ property_condition: 'used' })).success).toBe(
+      false,
+    )
   })
 
   // lat/lng both-or-neither

@@ -168,6 +168,23 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
               <option value="fully_furnished">Fully furnished</option>
             </select>
           </div>
+
+          <div>
+            <label htmlFor="property_condition" className={labelClass}>
+              Property condition
+            </label>
+            <select
+              id="property_condition"
+              className={inputClass}
+              {...register('property_condition')}
+            >
+              <option value="">Not specified</option>
+              <option value="brand_new">Brand new</option>
+              <option value="resale">Resale</option>
+              <option value="pre_selling">Pre-selling</option>
+              <option value="under_construction">Under construction</option>
+            </select>
+          </div>
         </div>
       </section>
 

@@ -28,6 +28,13 @@ export const PRICE_PERIODS = ['monthly', 'yearly'] as const
 
 export const FURNISHING_TYPES = ['unfurnished', 'semi_furnished', 'fully_furnished'] as const
 
+export const PROPERTY_CONDITIONS = [
+  'brand_new',
+  'resale',
+  'pre_selling',
+  'under_construction',
+] as const
+
 const emptyToNull = (value: unknown) => (value === '' || value === undefined ? null : value)
 
 export const propertySchema = z
@@ -53,6 +60,10 @@ export const propertySchema = z
       .nullable(),
     price_period: z.preprocess(emptyToNull, z.enum(PRICE_PERIODS).optional().nullable()),
     furnishing: z.preprocess(emptyToNull, z.enum(FURNISHING_TYPES).optional().nullable()),
+    property_condition: z.preprocess(
+      emptyToNull,
+      z.enum(PROPERTY_CONDITIONS).optional().nullable(),
+    ),
     bedrooms: z.number().int().min(0).max(50).optional().nullable(),
     bathrooms: z.number().min(0).max(50).multipleOf(0.5).optional().nullable(),
     parking_slots: z.number().int().min(0).max(50).optional().nullable(),

@@ -1,11 +1,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PhotosSection } from '@/features/properties/media/photos-section'
 import type { PropertyDetail, PropertyStatus } from '@/features/properties/api'
-import {
-  useProperty,
-  useSetPropertyStatus,
-  useUpdateProperty,
-} from '@/features/properties/api'
+import { useProperty, useSetPropertyStatus, useUpdateProperty } from '@/features/properties/api'
 import { SharedForm } from '@/features/properties/shared-form'
 import type { PropertyFormInput } from '@/features/properties/schema'
 import { PUBLISH_INCOMPLETE_MESSAGE, STATUS_ERROR_MESSAGE } from '@/features/properties/errors'
@@ -21,6 +17,7 @@ function toFormValues(row: PropertyDetail): PropertyFormInput {
     price: row.price,
     price_period: row.price_period as PropertyFormInput['price_period'],
     furnishing: row.furnishing,
+    property_condition: row.property_condition as PropertyFormInput['property_condition'],
     bedrooms: row.bedrooms,
     bathrooms: row.bathrooms,
     parking_slots: row.parking_slots,

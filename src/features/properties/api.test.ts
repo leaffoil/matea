@@ -12,6 +12,7 @@ function baseValues(overrides: Partial<PropertyFormValues> = {}): PropertyFormVa
     price: 1000000,
     price_period: null,
     furnishing: null,
+    property_condition: null,
     bedrooms: null,
     bathrooms: null,
     parking_slots: null,
@@ -69,6 +70,13 @@ describe('toRowPayload', () => {
   it('keeps price_period for rentals', () => {
     const payload = toRowPayload(baseValues({ listing_type: 'rent', price_period: 'yearly' }))
     expect(payload.price_period).toBe('yearly')
+  })
+
+  it('includes optional property_condition and defaults it to null', () => {
+    expect(toRowPayload(baseValues()).property_condition).toBeNull()
+    expect(toRowPayload(baseValues({ property_condition: 'resale' })).property_condition).toBe(
+      'resale',
+    )
   })
 
   it('turns empty and whitespace strings into null', () => {

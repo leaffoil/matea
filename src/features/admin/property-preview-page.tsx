@@ -17,8 +17,7 @@ export function PropertyPreviewPage() {
   const { id } = useParams<{ id: string }>()
   const { session, loading } = useAuth()
   const agentQuery = useCurrentAgent()
-  const agent =
-    session && !loading && agentQuery.data?.is_active ? agentQuery.data : undefined
+  const agent = session && !loading && agentQuery.data?.is_active ? agentQuery.data : undefined
   const property = useProperty(agent && id ? id : undefined)
   const isOwner = canPreviewProperty(property.data, agent?.id)
   const imagesQuery = useImages(isOwner ? property.data?.id : undefined)
@@ -162,6 +161,10 @@ export function PropertyPreviewPage() {
             <div>
               <dt className="text-slate-500">Furnishing</dt>
               <dd className="text-slate-900">{label(data.furnishing)}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Property condition</dt>
+              <dd className="text-slate-900">{label(data.property_condition)}</dd>
             </div>
             <div>
               <dt className="text-slate-500">Bedrooms / Bathrooms / Parking</dt>
