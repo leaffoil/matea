@@ -237,14 +237,52 @@ async function checkAnonInquiryInsert(activeRows) {
   }
 
   const code = body && !Array.isArray(body) ? body.code : null
-  // PostgREST may report the agents table first, because the
-  // inquiries_public_insert policy reads agents.is_active, which anon can no
-  // longer select.
+  // anon has no INSERT grant on inquiries and inquiries_public_insert is
+  // authenticated-only after migration F, so direct inserts are denied.
   if (code === '42501' && (response.status === 401 || response.status === 403)) {
     pass(`anon inquiry insert is denied (HTTP ${response.status}, code 42501)`)
   } else {
     fail(
       `anon inquiry insert was not denied with 42501 (HTTP ${response.status}, code ${code ?? 'none'})`,
+    )
+  }
+}
+
+async function checkSubmitInquiryValidation(activeRows) {
+  const property = activeRows[0]
+  if (!property?.id || !property?.agent_id) {
+    fail('cannot check submit_inquiry validation without an active property from seed data')
+    return
+  }
+  const response = await fetch(`${baseUrl}/rest/v1/rpc/submit_inquiry`, {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({
+      p_agent_id: property.agent_id,
+      p_property_id: property.id,
+      p_name: '   ',
+      p_email: `verify-public-data-rpc-${crypto.randomUUID().slice(0, 8)}@example.test`,
+      p_phone: null,
+      p_message: 'Verify invalid submit_inquiry payload is rejected',
+    }),
+  })
+  const text = await response.text()
+  console.log(`submit_inquiry invalid name status: ${response.status}`)
+  console.log(`submit_inquiry invalid name body: ${text}`)
+  const body = parseJson(text)
+  const code = body && !Array.isArray(body) ? body.code : null
+  const message = body && !Array.isArray(body) ? body.message : null
+
+  if (
+    response.status >= 400 &&
+    response.status < 500 &&
+    code === 'MI001' &&
+    message === 'Name must be 1 to 100 characters.'
+  ) {
+    pass(`submit_inquiry rejects blank name (HTTP ${response.status}, code ${code})`)
+  } else {
+    fail(
+      `submit_inquiry invalid payload was not rejected as expected (HTTP ${response.status}, code ${code ?? 'none'}, message ${message ?? 'none'})`,
     )
   }
 }
@@ -272,6 +310,7 @@ try {
   }
 
   await checkAnonInquiryInsert(activeRows)
+  await checkSubmitInquiryValidation(activeRows)
 } catch {
   fail('unexpected error during public data check')
 } finally {

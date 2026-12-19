@@ -44,6 +44,29 @@ begin
 end;
 $$;
 
+create function rls_check.expect_error_code(
+  statement text,
+  expected_sqlstate text,
+  message text
+)
+returns void
+language plpgsql
+as $$
+begin
+  begin
+    execute statement;
+  exception when others then
+    if sqlstate <> expected_sqlstate then
+      raise exception 'FAIL: % (expected SQLSTATE %, got %)',
+        message, expected_sqlstate, sqlstate;
+    end if;
+    raise notice 'PASS: % (SQLSTATE %)', message, sqlstate;
+    return;
+  end;
+  raise exception 'FAIL: % (no error raised)', message;
+end;
+$$;
+
 create function rls_check.expect_denied(statement text, message text)
 returns void
 language plpgsql
@@ -255,9 +278,9 @@ grant insert (property_id, agent_id, name, email, phone, message, status)
   on public.inquiries to anon;
 set local role anon;
 
--- The inquiries_public_insert policy reads agents.is_active, which anon cannot
--- select since migration B (20261219000002_public_views.sql), so the policy
--- itself raises 42501 even with INSERT re-granted.
+-- The inquiries_public_insert policy is authenticated-only after migration F
+-- (20261219000006_submit_inquiry.sql), so anon has no INSERT policy even with
+-- INSERT re-granted.
 select rls_check.expect_denied(
   $$insert into public.inquiries
       (property_id, agent_id, name, email, message, status)
@@ -266,7 +289,7 @@ select rls_check.expect_denied(
        'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
        'Fake Valid Buyer', 'rls-check-buyer-regranted@example.test',
        'Fake valid inquiry', 'new')$$,
-  'anon cannot insert an inquiry even with INSERT re-granted (policy reads agents.is_active)'
+  'anon cannot insert an inquiry even with INSERT re-granted (policy is authenticated-only)'
 );
 
 reset role;
@@ -287,9 +310,9 @@ select rls_check.expect(
     where schemaname = 'public'
       and tablename = 'inquiries'
       and policyname = 'inquiries_public_insert'
-      and 'anon' = any(roles::text[])
+      and roles::text[] = array['authenticated']::text[]
   ),
-  'inquiries_public_insert policy remains in place for anon'
+  'inquiries_public_insert policy is authenticated-only'
 );
 
 -- 4. Owner sees own drafts ---------------------------------------------------
@@ -1575,6 +1598,217 @@ select rls_check.expect_affected(
     where id = 'a0000000-0000-0000-0000-000000000001'$$,
   1,
   'property_condition is optional and accepts null'
+);
+
+reset role;
+
+-- 21. Phase 0 public submit_inquiry RPC --------------------------------------
+
+insert into public.inquiries
+  (agent_id, name, email, message, status, created_at)
+select
+  'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+  'RPC Hourly Cap Fixture',
+  'rpc-cap-' || g || '@example.test',
+  'RPC hourly cap fixture',
+  'new',
+  pg_catalog.now()
+from generate_series(1, 30) as g;
+
+set local role anon;
+
+select rls_check.expect(
+  public.submit_inquiry(
+    'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    'a0000000-0000-0000-0000-000000000001',
+    'RPC With Property',
+    'rpc-with-property@example.test',
+    '09000000001',
+    'RPC valid inquiry with property'
+  ) is not null,
+  'anon can submit an inquiry with an active property'
+);
+
+select rls_check.expect(
+  public.submit_inquiry(
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    null,
+    'RPC Without Property',
+    'rpc-without-property@example.test',
+    null,
+    'RPC valid inquiry without property'
+  ) is not null,
+  'anon can submit an inquiry without a property'
+);
+
+select rls_check.expect_error_code(
+  $$select public.submit_inquiry(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      null,
+      '   ',
+      'rpc-blank-name@example.test',
+      null,
+      'RPC blank name message'
+    )$$,
+  'MI001',
+  'submit_inquiry rejects a blank name'
+);
+
+select rls_check.expect_error_code(
+  $$select public.submit_inquiry(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      null,
+      'RPC Long Message',
+      'rpc-long-message@example.test',
+      null,
+      repeat('x', 2001)
+    )$$,
+  'MI002',
+  'submit_inquiry rejects an overlong message'
+);
+
+select rls_check.expect_error_code(
+  $$select public.submit_inquiry(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      null,
+      'RPC No Contact',
+      '   ',
+      '   ',
+      'RPC no contact message'
+    )$$,
+  'MI006',
+  'submit_inquiry rejects a missing email and phone'
+);
+
+select rls_check.expect_error_code(
+  $$select public.submit_inquiry(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      null,
+      'RPC Bad Email',
+      'not-an-email',
+      null,
+      'RPC bad email message'
+    )$$,
+  'MI004',
+  'submit_inquiry rejects a bad email'
+);
+
+select rls_check.expect_error_code(
+  $$select public.submit_inquiry(
+      'cccccccc-cccc-cccc-cccc-cccccccccccc',
+      null,
+      'RPC Inactive Agent',
+      'rpc-inactive-agent@example.test',
+      null,
+      'RPC inactive agent message'
+    )$$,
+  'MI010',
+  'submit_inquiry rejects an inactive agent'
+);
+
+select rls_check.expect_error_code(
+  $$select public.submit_inquiry(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      'a0000000-0000-0000-0000-000000000002',
+      'RPC Reserved Property',
+      'rpc-reserved-property@example.test',
+      null,
+      'RPC non-active property message'
+    )$$,
+  'MI008',
+  'submit_inquiry rejects a non-active property'
+);
+
+select rls_check.expect_error_code(
+  $$select public.submit_inquiry(
+      'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      'a0000000-0000-0000-0000-000000000001',
+      'RPC Duplicate Email',
+      'RPC-WITH-PROPERTY@example.test',
+      '09000000002',
+      'RPC duplicate email message'
+    )$$,
+  'MI011',
+  'submit_inquiry rejects a duplicate email within 10 minutes'
+);
+
+select rls_check.expect_error_code(
+  $$select public.submit_inquiry(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      null,
+      'RPC Duplicate Phone',
+      'rpc-duplicate-phone@example.test',
+      '09000000001',
+      'RPC duplicate phone message'
+    )$$,
+  'MI012',
+  'submit_inquiry rejects a duplicate phone within 10 minutes'
+);
+
+select rls_check.expect_error_code(
+  $$select public.submit_inquiry(
+      'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      null,
+      'RPC Hourly Cap',
+      'rpc-hourly-cap@example.test',
+      null,
+      'RPC hourly cap message'
+    )$$,
+  'MI013',
+  'submit_inquiry rejects an agent over the hourly inquiry cap'
+);
+
+select rls_check.expect_error(
+  'select 1 from public.inquiries limit 1',
+  'anon still cannot SELECT inquiries after RPC migration'
+);
+
+select rls_check.expect_denied(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('a0000000-0000-0000-0000-000000000001',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+       'Fake Direct Buyer', 'rls-check-direct-buyer@example.test',
+       'Fake direct inquiry', 'new')$$,
+  'anon still cannot INSERT inquiries directly after RPC migration'
+);
+
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select rls_check.expect(
+  (select count(*) from public.inquiries
+    where email = 'rpc-with-property@example.test'
+      and property_id = 'a0000000-0000-0000-0000-000000000001'
+      and agent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      and name = 'RPC With Property'
+      and phone = '09000000001'
+      and message = 'RPC valid inquiry with property'
+      and status = 'new') = 1,
+  'owner sees property RPC inquiry with property agent and new status'
+);
+
+select rls_check.expect(
+  (select count(*) from public.inquiries
+    where email = 'rpc-without-property@example.test'
+      and property_id is null
+      and agent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      and status = 'new') = 1,
+  'owner sees no-property RPC inquiry with new status'
+);
+
+select rls_check.expect_affected(
+  $$update public.inquiries set status = 'contacted'
+    where email in (
+      'rpc-with-property@example.test',
+      'rpc-without-property@example.test'
+    )$$,
+  2,
+  'owner can update status on RPC-created inquiries'
 );
 
 reset role;
