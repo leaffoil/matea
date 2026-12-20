@@ -1,0 +1,218 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/features/properties/media/api', () => ({
+  getPublicImageUrl: (path: string) => `https://cdn.test/${path}`,
+}))
+
+vi.mock('./api', () => ({
+  usePublicProperties: vi.fn(),
+  usePublicCities: vi.fn(),
+}))
+
+import { usePublicCities, usePublicProperties } from './api'
+import type { PublicPropertyListResult } from './api'
+import { PublicListingPage } from './public-listing-page'
+
+type PropertyRow = PublicPropertyListResult['items'][number]
+type PropertiesHookResult = ReturnType<typeof usePublicProperties>
+type CitiesHookResult = ReturnType<typeof usePublicCities>
+
+const mockProperties = vi.mocked(usePublicProperties)
+const mockCities = vi.mocked(usePublicCities)
+
+function makeProperty(overrides: Partial<PropertyRow> = {}): PropertyRow {
+  return {
+    id: 'p1',
+    agent_id: 'a1',
+    slug: 'p1',
+    title: 'Default Property',
+    description: null,
+    listing_type: 'sale',
+    property_type: 'condo',
+    price: 1500000,
+    price_period: null,
+    bedrooms: 2,
+    bathrooms: 1,
+    parking_slots: 1,
+    floor_area_sqm: 65,
+    lot_area_sqm: null,
+    province: 'Metro Manila',
+    city: 'Makati',
+    barangay: 'Poblacion',
+    area_name: 'Poblacion',
+    amenities: [],
+    is_featured: false,
+    furnishing: null,
+    youtube_video_id: null,
+    published_at: '2024-01-01T00:00:00.000Z',
+    cover_image_path: null,
+    property_condition: null,
+    ...overrides,
+  }
+}
+
+function makeResult(
+  items: PropertyRow[],
+  overrides: Partial<PublicPropertyListResult> = {},
+): PublicPropertyListResult {
+  return {
+    items,
+    total: items.length,
+    page: 1,
+    pageSize: 12,
+    totalPages: items.length > 0 ? Math.ceil(items.length / 12) : 0,
+    ...overrides,
+  }
+}
+
+function setPropertiesResult(result: {
+  data?: PublicPropertyListResult
+  isError?: boolean
+  isPending?: boolean
+  isFetching?: boolean
+  refetch?: ReturnType<typeof vi.fn>
+  error?: Error | null
+}) {
+  mockProperties.mockReturnValue({
+    data: result.data,
+    isError: result.isError ?? false,
+    isPending: result.isPending ?? false,
+    isFetching: result.isFetching ?? false,
+    refetch: result.refetch ?? vi.fn(),
+    error: result.error ?? null,
+  } as unknown as PropertiesHookResult)
+}
+
+function setCities(cities: string[] = ['Cebu City', 'Makati']) {
+  mockCities.mockReturnValue({
+    data: cities,
+    isPending: false,
+    isError: false,
+  } as unknown as CitiesHookResult)
+}
+
+function renderPage(initialEntry = '/properties') {
+  const router = createMemoryRouter(
+    [{ path: '/properties', element: <PublicListingPage /> }],
+    { initialEntries: [initialEntry] },
+  )
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+beforeEach(() => {
+  mockProperties.mockReset()
+  mockCities.mockReset()
+  setCities()
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('PublicListingPage', () => {
+  it('renders property cards with prices, badges and links from mocked data', () => {
+    const recent = new Date().toISOString()
+    setPropertiesResult({
+      data: makeResult([
+        makeProperty({
+          id: 'p1',
+          slug: 'makati-condo',
+          title: 'Makati Condo',
+          city: 'Makati',
+          area_name: 'Poblacion',
+          price: 2500000,
+          is_featured: true,
+          property_condition: 'brand_new',
+          published_at: recent,
+          cover_image_path: 'p1/cover.webp',
+        }),
+        makeProperty({
+          id: 'p2',
+          slug: 'cebu-rental',
+          title: 'Cebu Rental',
+          listing_type: 'rent',
+          price: 50000,
+          price_period: 'monthly',
+          city: 'Cebu City',
+          area_name: 'Lahug',
+          bedrooms: 1,
+          bathrooms: 1,
+          floor_area_sqm: 32,
+          property_condition: 'resale',
+          published_at: '2024-01-01T00:00:00.000Z',
+          cover_image_path: null,
+        }),
+      ]),
+    })
+
+    renderPage()
+
+    expect(screen.getByText('2 properties').textContent).toBe('2 properties')
+    const condoLink = screen.getByText('Makati Condo').closest('a')
+    const rentalLink = screen.getByText('Cebu Rental').closest('a')
+    expect(condoLink?.getAttribute('href')).toBe('/properties/makati-condo')
+    expect(rentalLink?.getAttribute('href')).toBe('/properties/cebu-rental')
+    expect(within(condoLink!).getByText('₱2,500,000')).toBeTruthy()
+    expect(within(rentalLink!).getByText('₱50,000/month')).toBeTruthy()
+    expect(within(condoLink!).getByText('Poblacion, Makati')).toBeTruthy()
+    expect(within(condoLink!).getByText('2 beds · 1 bath · 65 sqm')).toBeTruthy()
+    expect(within(condoLink!).getByText('New Listing')).toBeTruthy()
+    expect(within(condoLink!).getByText('Featured')).toBeTruthy()
+    expect(within(condoLink!).getByText('Brand new')).toBeTruthy()
+    expect(within(rentalLink!).getByText('Resale')).toBeTruthy()
+    expect(within(rentalLink!).getByText('No photo available')).toBeTruthy()
+
+    const image = screen.getByAltText('Makati Condo cover photo')
+    expect(image.getAttribute('src')).toBe('https://cdn.test/p1/cover.webp')
+    expect(image.getAttribute('loading')).toBe('lazy')
+    expect(document.title).toBe('Properties | Matea')
+  })
+
+  it('shows the empty state and clears filters', () => {
+    setPropertiesResult({ data: makeResult([]) })
+    const router = renderPage('/properties?city=Makati')
+
+    expect(screen.getByText('No properties match your filters.')).toBeTruthy()
+    const clearButton = screen.getByRole('button', { name: 'Clear filters' })
+    expect(clearButton).toBeTruthy()
+
+    fireEvent.click(clearButton)
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('shows a friendly error state with a working retry button', () => {
+    const refetch = vi.fn()
+    setPropertiesResult({
+      isError: true,
+      error: new Error('secret raw database error'),
+      refetch,
+    })
+    renderPage()
+
+    expect(
+      screen.getByText("Couldn't load properties. Check your connection and try again."),
+    ).toBeTruthy()
+    expect(screen.queryByText(/secret raw database error/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('updates the URL and resets the page when a filter changes', () => {
+    setPropertiesResult({ data: makeResult([makeProperty()]) })
+    const router = renderPage('/properties?page=3')
+
+    expect(mockProperties.mock.calls.at(-1)?.[1]).toBe(3)
+
+    fireEvent.change(screen.getByLabelText('Listing type'), { target: { value: 'rent' } })
+
+    expect(router.state.location.search).toBe('?listing_type=rent')
+    const lastCall = mockProperties.mock.calls.at(-1)
+    expect(lastCall?.[0]).toMatchObject({ listing_type: 'rent', sort: 'newest' })
+    expect(lastCall?.[1]).toBe(1)
+  })
+})
