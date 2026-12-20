@@ -1,0 +1,32 @@
+import type { ReactNode } from 'react'
+import { Link, NavLink } from 'react-router-dom'
+
+const focusClass =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+
+export function PublicLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <Link to="/" className={`rounded-md text-lg font-semibold text-slate-900 ${focusClass}`}>
+            Matea
+          </Link>
+          <nav aria-label="Primary">
+            <NavLink
+              to="/properties"
+              className={({ isActive }) =>
+                `rounded-md px-3 py-1.5 text-sm font-medium ${
+                  isActive ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+                } ${focusClass}`
+              }
+            >
+              Browse properties
+            </NavLink>
+          </nav>
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">{children}</main>
+    </div>
+  )
+}
