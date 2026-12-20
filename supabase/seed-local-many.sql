@@ -7,8 +7,8 @@
 -- - 40 active listings across 5 cities, both listing types, mixed property
 --   types, furnishing and condition values, and published dates (some newer
 --   than 14 days, some older)
--- - 8 featured listings, 27 with cover image rows (3 distinct local files),
---   13 without a cover image row
+-- - 8 featured listings, 29 image rows (3 distinct local files), 13 listings
+--   without any image row; listing 01 has a 3-photo gallery
 -- - One very long title and rent listings with monthly/yearly price periods
 --
 -- The cover image files referenced below must be uploaded to the local
@@ -104,7 +104,15 @@ values
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'local-many-property-03',
     $q$Exceptionally Spacious and Newly Renovated Family Residence with Expansive Garden, Private Pool, Guest House, and Panoramic Views Across the Metro Skyline$q$,
-    $q$Local-only fake listing 03 used for visual and behavior checks.$q$,
+    $q$This local-only sample description is intentionally long so the detail page can be checked for wrapping and preserved line breaks.
+
+The home opens to a wide living and dining area with large windows facing the garden. The kitchen has a separate pantry and service entrance, and the ground floor also includes a guest bedroom and a full bathroom.
+
+Upstairs, the primary suite has a walk-in closet, a private balcony, and an ensuite bathroom. Three more bedrooms share a common bathroom and a small study nook.
+
+Outdoor features include a covered lanai, a private pool, and a detached guest house that can be used as an office or a fourth bedroom. The property is inside a gated community with 24-hour security and is a short drive from schools, markets, and the business district.
+
+Note: this text exists only in the local verification seed.$q$,
     'sale',
     'townhouse',
     'active',
@@ -1131,6 +1139,22 @@ values
     'Teal seed cover image for listing 01',
     0,
     true
+  ),
+  (
+    'd1000000-0000-4000-8000-000000000041',
+    'c1000000-0000-4000-8000-000000000001',
+    'local-seed-many/cover-coral.webp',
+    'Coral seed gallery image for listing 01',
+    1,
+    false
+  ),
+  (
+    'd1000000-0000-4000-8000-000000000042',
+    'c1000000-0000-4000-8000-000000000001',
+    'local-seed-many/cover-indigo.webp',
+    'Indigo seed gallery image for listing 01',
+    2,
+    false
   ),
   (
     'd1000000-0000-4000-8000-000000000002',
