@@ -76,7 +76,7 @@ export function PropertyCard({ property }: { property: PublicPropertyListItem })
       </div>
 
       <div className="flex flex-1 flex-col gap-1 p-4">
-        <h2 className="text-base font-semibold text-slate-900 group-hover:underline">
+        <h2 className="break-words text-base font-semibold text-slate-900 group-hover:underline">
           {property.title ?? 'Untitled listing'}
         </h2>
         <p className="text-lg font-semibold text-slate-900">{listingPrice(property)}</p>

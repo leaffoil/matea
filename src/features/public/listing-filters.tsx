@@ -404,14 +404,14 @@ export function ActiveFilterChips({
       {chips.map((chip) => (
         <span
           key={chip.key}
-          className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white py-1 pl-3 pr-1 text-sm text-slate-700"
+          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-slate-300 bg-white py-1 pl-3 pr-1 text-sm text-slate-700"
         >
-          {chip.label}
+          <span className="break-all">{chip.label}</span>
           <button
             type="button"
             onClick={() => onRemove(chip.patch)}
             aria-label={`Remove ${chip.label}`}
-            className={`rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${focusClass}`}
+            className={`shrink-0 rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${focusClass}`}
           >
             <span aria-hidden="true">×</span>
           </button>
