@@ -1,0 +1,371 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/features/properties/media/api', () => ({
+  getPublicImageUrl: (path: string) => `https://cdn.test/${path}`,
+}))
+
+vi.mock('./api', () => ({
+  usePublicProperty: vi.fn(),
+  useSubmitInquiry: vi.fn(),
+}))
+
+import { usePublicProperty, useSubmitInquiry } from './api'
+import type { PublicPropertyDetail } from './api'
+import { INQUIRY_ERROR_MESSAGES } from './errors'
+import { PublicPropertyPage } from './public-property-page'
+
+type PropertyHookResult = ReturnType<typeof usePublicProperty>
+type SubmitHookResult = ReturnType<typeof useSubmitInquiry>
+
+const mockProperty = vi.mocked(usePublicProperty)
+const mockSubmit = vi.mocked(useSubmitInquiry)
+const mutateAsync = vi.fn()
+
+function makeProperty(overrides: Partial<PublicPropertyDetail> = {}): PublicPropertyDetail {
+  return {
+    id: 'p1',
+    agent_id: 'a1',
+    slug: 'test-listing',
+    title: 'Test Listing',
+    description: 'Line one\nLine two',
+    listing_type: 'sale',
+    property_type: 'condo',
+    price: 4500000,
+    price_period: null,
+    bedrooms: 2,
+    bathrooms: 1.5,
+    parking_slots: 1,
+    floor_area_sqm: 60,
+    lot_area_sqm: null,
+    province: 'Metro Manila',
+    city: 'Makati',
+    barangay: 'Poblacion',
+    area_name: 'Test Area',
+    amenities: ['swimming_pool', 'gym'],
+    is_featured: true,
+    furnishing: 'fully_furnished',
+    youtube_video_id: 'dQw4w9WgXcQ',
+    published_at: new Date().toISOString(),
+    cover_image_path: 'p1/cover.webp',
+    property_condition: 'brand_new',
+    images: [
+      {
+        id: 'i1',
+        storage_path: 'p1/cover.webp',
+        sort_order: 0,
+        alt_text: null,
+        is_cover: true,
+      },
+    ],
+    agent: {
+      id: 'a1',
+      full_name: 'Agent Smith',
+      phone: '09171234567',
+      email: 'agent@example.com',
+      whatsapp: '09171234567',
+      messenger_username: 'agent.smith',
+      photo_path: null,
+    },
+    ...overrides,
+  }
+}
+
+function setProperty(
+  data: PublicPropertyDetail | null,
+  options: {
+    isError?: boolean
+    isPending?: boolean
+    refetch?: ReturnType<typeof vi.fn>
+  } = {},
+) {
+  mockProperty.mockReturnValue({
+    data,
+    isError: options.isError ?? false,
+    isPending: options.isPending ?? false,
+    refetch: options.refetch ?? vi.fn(),
+    error: null,
+  } as unknown as PropertyHookResult)
+}
+
+function renderPage(
+  initialEntry: string | { pathname: string; state?: unknown } = '/properties/test-listing',
+) {
+  const router = createMemoryRouter(
+    [
+      { path: '/properties/:slug', element: <PublicPropertyPage /> },
+      { path: '/properties', element: <div>Listing page</div> },
+    ],
+    { initialEntries: [initialEntry] },
+  )
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+function fillContact() {
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Jane Buyer' } })
+  fireEvent.change(screen.getByLabelText('Email'), {
+    target: { value: 'jane@example.com' },
+  })
+}
+
+beforeEach(() => {
+  mockProperty.mockReset()
+  mockSubmit.mockReset()
+  mutateAsync.mockReset()
+  mockSubmit.mockReturnValue({
+    mutateAsync,
+    isPending: false,
+  } as unknown as SubmitHookResult)
+  setProperty(makeProperty())
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('PublicPropertyPage', () => {
+  it('renders a friendly not-found state', () => {
+    setProperty(null)
+    renderPage()
+
+    expect(
+      screen.getByRole('heading', { name: 'This listing is no longer available' }),
+    ).toBeTruthy()
+    expect(
+      within(screen.getByRole('main'))
+        .getByRole('link', { name: 'Browse properties' })
+        .getAttribute('href'),
+    ).toBe('/properties')
+    expect(document.title).toBe('Listing not available | Matea')
+  })
+
+  it('renders the listing, gallery, specs, description, amenities, video and agent', () => {
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Test Listing' })).toBeTruthy()
+    expect(screen.getByText('₱4,500,000')).toBeTruthy()
+    expect(screen.getByText('Test Area, Poblacion, Makati, Metro Manila')).toBeTruthy()
+    expect(screen.getByText('New Listing')).toBeTruthy()
+    expect(screen.getByText('Featured')).toBeTruthy()
+    expect(screen.getAllByText('Brand new')).toHaveLength(2)
+    expect(screen.getByText('For sale')).toBeTruthy()
+    expect(screen.getByText('Condo')).toBeTruthy()
+
+    expect(screen.getByText('Bedrooms')).toBeTruthy()
+    expect(screen.getByText('Bathrooms')).toBeTruthy()
+    expect(screen.getByText('1 slot')).toBeTruthy()
+    expect(screen.getByText('60 sqm')).toBeTruthy()
+    expect(screen.getByText('Fully furnished')).toBeTruthy()
+
+    expect(screen.getByText(/Line one/).textContent).toContain('Line one\nLine two')
+    expect(screen.getByText('Swimming Pool')).toBeTruthy()
+    expect(screen.getByText('Gym')).toBeTruthy()
+
+    const iframe = document.querySelector('iframe')
+    expect(iframe?.getAttribute('src')).toBe(
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+    )
+    expect(iframe?.getAttribute('loading')).toBe('lazy')
+
+    expect(screen.getByText('Agent Smith')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe(
+      'tel:+639171234567',
+    )
+    expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe(
+      'https://wa.me/639171234567',
+    )
+    expect(screen.getByRole('link', { name: 'Messenger' }).getAttribute('href')).toBe(
+      'https://m.me/agent.smith',
+    )
+    expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe(
+      'mailto:agent@example.com',
+    )
+
+    const image = screen.getByAltText('Test Listing')
+    expect(image.getAttribute('src')).toBe('https://cdn.test/p1/cover.webp')
+    expect(image.getAttribute('loading')).toBe('eager')
+    expect(image.getAttribute('width')).toBe('1200')
+    expect(image.getAttribute('height')).toBe('900')
+
+    expect(document.title).toBe('Test Listing | Matea')
+    expect(
+      document.head.querySelector('meta[name="description"]')?.getAttribute('content'),
+    ).toBe('Line one Line two')
+  })
+
+  it('puts the cover first and supports gallery buttons and keyboard arrows', () => {
+    setProperty(
+      makeProperty({
+        images: [
+          {
+            id: 'i2',
+            storage_path: 'p1/second.webp',
+            sort_order: 1,
+            alt_text: 'Second photo',
+            is_cover: false,
+          },
+          {
+            id: 'i1',
+            storage_path: 'p1/cover.webp',
+            sort_order: 0,
+            alt_text: null,
+            is_cover: true,
+          },
+          {
+            id: 'i3',
+            storage_path: 'p1/third.webp',
+            sort_order: 2,
+            alt_text: 'Third photo',
+            is_cover: false,
+          },
+        ],
+      }),
+    )
+    renderPage()
+
+    expect(screen.getAllByAltText('Test Listing')[0].getAttribute('src')).toBe(
+      'https://cdn.test/p1/cover.webp',
+    )
+    expect(screen.getByRole('button', { name: 'Show photo 1 of 3' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Show photo 3 of 3' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
+    expect(screen.getAllByAltText('Second photo')[0].getAttribute('src')).toBe(
+      'https://cdn.test/p1/second.webp',
+    )
+
+    fireEvent.keyDown(screen.getByRole('region', { name: 'Photo gallery' }), {
+      key: 'ArrowLeft',
+    })
+    expect(screen.getAllByAltText('Test Listing')[0].getAttribute('src')).toBe(
+      'https://cdn.test/p1/cover.webp',
+    )
+  })
+
+  it('shows a placeholder when there are no photos', () => {
+    setProperty(makeProperty({ images: [] }))
+    renderPage()
+
+    expect(screen.getByText('No photos available')).toBeTruthy()
+  })
+
+  it('shows a retry action on load errors without exposing raw errors', () => {
+    const refetch = vi.fn()
+    setProperty(null, { isError: true, refetch })
+    renderPage()
+
+    expect(screen.getByRole('alert').textContent).not.toContain('raw database text')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetch).toHaveBeenCalled()
+  })
+
+  it('links back to the previous listing search', () => {
+    renderPage({
+      pathname: '/properties/test-listing',
+      state: { from: '/properties?page=2&city=Makati' },
+    })
+
+    expect(
+      screen.getByRole('link', { name: /Back to properties/ }).getAttribute('href'),
+    ).toBe('/properties?page=2&city=Makati')
+  })
+
+  it('falls back to the plain listing page for the back link', () => {
+    renderPage()
+    expect(
+      screen.getByRole('link', { name: /Back to properties/ }).getAttribute('href'),
+    ).toBe('/properties')
+  })
+
+  it('validates name, message and at least one contact method', async () => {
+    renderPage()
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: '' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send inquiry' }))
+
+    expect(await screen.findByText('Please enter your name.')).toBeTruthy()
+    expect(await screen.findByText('Please enter a message.')).toBeTruthy()
+    expect(
+      await screen.findByText(
+        'Please include an email or phone number so the agent can reply.',
+      ),
+    ).toBeTruthy()
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('skips the RPC when the honeypot is filled', async () => {
+    renderPage()
+    fillContact()
+    fireEvent.change(screen.getByLabelText('Website'), {
+      target: { value: 'https://spam.example' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send inquiry' }))
+
+    expect(
+      await screen.findByText('Thanks! Your inquiry has been sent to the agent.'),
+    ).toBeTruthy()
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('submits the inquiry and resets the form on success', async () => {
+    mutateAsync.mockResolvedValue('inquiry-id')
+    renderPage()
+    fillContact()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send inquiry' }))
+
+    expect(
+      await screen.findByText('Thanks! Your inquiry has been sent to the agent.'),
+    ).toBeTruthy()
+    expect(mutateAsync).toHaveBeenCalledWith({
+      agentId: 'a1',
+      propertyId: 'p1',
+      name: 'Jane Buyer',
+      email: 'jane@example.com',
+      phone: null,
+      message: "Hi, I'm interested in Test Listing.",
+    })
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('')
+  })
+
+  it.each(['MI011', 'MI012', 'MI013'] as const)(
+    'shows the friendly %s throttle message on rejection',
+    async (code) => {
+      mutateAsync.mockRejectedValue(new Error(INQUIRY_ERROR_MESSAGES[code]))
+      renderPage()
+      fillContact()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send inquiry' }))
+
+      expect(await screen.findByRole('alert')).toHaveProperty(
+        'textContent',
+        INQUIRY_ERROR_MESSAGES[code],
+      )
+    },
+  )
+
+  it('does not submit twice while the first request is pending', async () => {
+    let resolve!: (value: string) => void
+    const pending = new Promise<string>((resolver) => {
+      resolve = resolver
+    })
+    mutateAsync.mockReturnValue(pending)
+    renderPage()
+    fillContact()
+
+    const button = screen.getByRole('button', { name: 'Send inquiry' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
+    resolve('inquiry-id')
+    expect(
+      await screen.findByText('Thanks! Your inquiry has been sent to the agent.'),
+    ).toBeTruthy()
+  })
+})
