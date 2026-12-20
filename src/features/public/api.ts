@@ -6,6 +6,7 @@ import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE } from './constants'
 import {
   escapeLikePattern,
   keywordToLikePattern,
+  normalizePriceRange,
   pickFurnishingType,
   pickListingType,
   pickPropertyCondition,
@@ -84,11 +85,9 @@ function buildPublicPropertiesQuery(filters: PublicPropertyFilters, head = false
   const province = typeof filters.province === 'string' ? filters.province.trim() : ''
   if (province) query = query.ilike('province', escapeLikePattern(province))
 
-  const minPrice = toNonNegativeNumber(filters.min_price)
-  if (minPrice !== undefined) query = query.gte('price', minPrice)
-
-  const maxPrice = toNonNegativeNumber(filters.max_price)
-  if (maxPrice !== undefined) query = query.lte('price', maxPrice)
+  const priceRange = normalizePriceRange(filters.min_price, filters.max_price)
+  if (priceRange.minPrice !== undefined) query = query.gte('price', priceRange.minPrice)
+  if (priceRange.maxPrice !== undefined) query = query.lte('price', priceRange.maxPrice)
 
   const bedrooms = toNonNegativeNumber(filters.bedrooms)
   if (bedrooms !== undefined) query = query.gte('bedrooms', bedrooms)

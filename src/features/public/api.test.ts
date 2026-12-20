@@ -192,6 +192,18 @@ describe('fetchPublicProperties filters', () => {
     expect(query.ops.some((op) => op.method === 'eq' && op.args[0] === 'property_type')).toBe(false)
   })
 
+  it('swaps reversed min and max price bounds', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    await fetchPublicProperties({ min_price: 5000000, max_price: 1000000 })
+
+    expect(query.ops.filter((op) => op.method === 'gte').map((op) => op.args)).toEqual([
+      ['price', 1000000],
+    ])
+    expect(query.ops.filter((op) => op.method === 'lte').map((op) => op.args)).toEqual([
+      ['price', 5000000],
+    ])
+  })
+
   it('applies known filters and numeric minimums', async () => {
     const query = mockQuery({ data: [], error: null, count: 0 })
     await fetchPublicProperties({

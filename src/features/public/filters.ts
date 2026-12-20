@@ -84,6 +84,18 @@ export function toNonNegativeNumber(value: unknown): number | undefined {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
 }
 
+export function normalizePriceRange(
+  minPrice: unknown,
+  maxPrice: unknown,
+): { minPrice?: number; maxPrice?: number; swapped: boolean } {
+  const min = toNonNegativeNumber(minPrice)
+  const max = toNonNegativeNumber(maxPrice)
+  if (min !== undefined && max !== undefined && min > max) {
+    return { minPrice: max, maxPrice: min, swapped: true }
+  }
+  return { minPrice: min, maxPrice: max, swapped: false }
+}
+
 export function pickListingType(value: unknown): ListingType | undefined {
   return isOneOf(LISTING_TYPES, value) ? value : undefined
 }

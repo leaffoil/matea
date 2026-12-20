@@ -4,6 +4,7 @@ import {
   LISTING_TYPES,
   PROPERTY_CONDITIONS,
   PROPERTY_TYPES,
+  normalizePriceRange,
   pickFurnishingType,
   pickListingType,
   pickPropertyCondition,
@@ -60,6 +61,10 @@ export function ListingFilterPanel({
   const selectedCity = state.filters.city
   const cityOptions =
     selectedCity && !cities.includes(selectedCity) ? [...cities, selectedCity] : cities
+  const priceRangeSwapped = normalizePriceRange(
+    state.filters.min_price,
+    state.filters.max_price,
+  ).swapped
 
   return (
     <form
@@ -180,6 +185,12 @@ export function ListingFilterPanel({
           />
         </div>
       </div>
+
+      {priceRangeSwapped ? (
+        <p role="status" className="text-xs font-medium text-amber-700">
+          Min price is greater than max price. Showing listings between the two values.
+        </p>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">

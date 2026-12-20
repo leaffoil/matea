@@ -184,6 +184,17 @@ describe('PublicListingPage', () => {
     expect(router.state.location.search).toBe('')
   })
 
+  it('shows a message when min price is greater than max price', () => {
+    setPropertiesResult({ data: makeResult([makeProperty()]) })
+    renderPage('/properties?min_price=5000000&max_price=1000000')
+
+    expect(
+      screen.getByText(
+        'Min price is greater than max price. Showing listings between the two values.',
+      ),
+    ).toBeTruthy()
+  })
+
   it('shows a friendly error state with a working retry button', () => {
     const refetch = vi.fn()
     setPropertiesResult({
