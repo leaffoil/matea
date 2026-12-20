@@ -82,6 +82,9 @@ export function PublicListingPage() {
     activeFilterCount > 0 || state.sort !== DEFAULT_LISTING_SORT || state.page > 1
   const currentPage = data?.page ?? state.page
   const totalPages = data ? Math.min(data.totalPages, MAX_PAGE) : 0
+  const isPageOutOfRange = Boolean(
+    data && data.items.length === 0 && data.total > 0 && data.page > totalPages,
+  )
 
   return (
     <PublicLayout>
@@ -173,14 +176,29 @@ export function PublicListingPage() {
                 </div>
               ) : data.items.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center">
-                  <p className="text-slate-700">No properties match your filters.</p>
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className={`mt-4 ${secondaryButton}`}
-                  >
-                    Clear filters
-                  </button>
+                  {isPageOutOfRange ? (
+                    <>
+                      <p className="text-slate-700">No listings on this page.</p>
+                      <button
+                        type="button"
+                        onClick={() => goToPage(1)}
+                        className={`mt-4 ${secondaryButton}`}
+                      >
+                        Go to page 1
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-slate-700">No properties match your filters.</p>
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className={`mt-4 ${secondaryButton}`}
+                      >
+                        Clear filters
+                      </button>
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -194,7 +212,7 @@ export function PublicListingPage() {
               )}
             </div>
 
-            {data && !properties.isError && totalPages > 1 ? (
+            {data && !properties.isError && data.items.length > 0 && totalPages > 1 ? (
               <nav
                 aria-label="Pagination"
                 className="flex flex-wrap items-center justify-center gap-2 pt-2"

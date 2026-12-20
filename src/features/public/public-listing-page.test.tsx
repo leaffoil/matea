@@ -103,9 +103,13 @@ function renderPage(initialEntry = '/properties') {
   return router
 }
 
+const scrollToMock = vi.fn()
+
 beforeEach(() => {
   mockProperties.mockReset()
   mockCities.mockReset()
+  scrollToMock.mockReset()
+  window.scrollTo = scrollToMock as unknown as typeof window.scrollTo
   setCities()
 })
 
@@ -184,6 +188,18 @@ describe('PublicListingPage', () => {
     expect(router.state.location.search).toBe('')
   })
 
+  it('updates the URL and scrolls to the top when a page is selected', () => {
+    setPropertiesResult({
+      data: makeResult([makeProperty()], { total: 41, page: 1, totalPages: 4 }),
+    })
+    const router = renderPage('/properties')
+
+    fireEvent.click(screen.getByRole('button', { name: '2' }))
+
+    expect(router.state.location.search).toBe('?page=2')
+    expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+  })
+
   it('shows a message when min price is greater than max price', () => {
     setPropertiesResult({ data: makeResult([makeProperty()]) })
     renderPage('/properties?min_price=5000000&max_price=1000000')
@@ -193,6 +209,20 @@ describe('PublicListingPage', () => {
         'Min price is greater than max price. Showing listings between the two values.',
       ),
     ).toBeTruthy()
+  })
+
+  it('offers a way back when the page number is beyond the last page', () => {
+    setPropertiesResult({
+      data: makeResult([], { total: 41, page: 10, totalPages: 4 }),
+    })
+    const router = renderPage('/properties?page=99')
+
+    expect(screen.getByText('No listings on this page.')).toBeTruthy()
+    expect(screen.queryByText('No properties match your filters.')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to page 1' }))
+    expect(router.state.location.search).toBe('')
+    expect(mockProperties.mock.calls.at(-1)?.[1]).toBe(1)
   })
 
   it('shows a friendly error state with a working retry button', () => {
