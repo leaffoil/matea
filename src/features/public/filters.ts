@@ -6,7 +6,7 @@ export type PropertyType = Database['public']['Enums']['property_type']
 export type FurnishingType = Database['public']['Enums']['furnishing_type']
 
 // properties.property_condition is text with a CHECK constraint, not a PG enum,
-// so its allowed values are mirrored here (see migration 20261219000003).
+// so its allowed values are mirrored here (see migration 20261219000003_property_condition.sql).
 export const PROPERTY_CONDITIONS = [
   'brand_new',
   'resale',
@@ -46,28 +46,37 @@ function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value
 export function normalizeKeyword(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const trimmed = raw.trim()
-  if (trimmed.length < 2) return null
+  if (!trimmed) return null
   return trimmed.slice(0, MAX_KEYWORD_LENGTH)
 }
 
 // Escape LIKE metacharacters so user input matches literally instead of acting
-// as a wildcard. Order matters: escape backslashes before % and _.
+// as a wildcard. Order matters: escape backslashes before % _ and *.
 export function escapeLikePattern(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/%/g, '\\%')
+    .replace(/_/g, '\\_')
+    .replace(/\*/g, '\\*')
 }
 
 // PostgREST .or() treats commas and parentheses as delimiters, so user input
 // could otherwise inject extra filters. Strip them (and quotes) before wrapping
 // the value in %...% for ilike.
-export function keywordToLikePattern(raw: unknown): string | null {
+export function sanitizeKeyword(raw: unknown): string | null {
   const keyword = normalizeKeyword(raw)
   if (!keyword) return null
   const stripped = keyword
     .replace(/[,()"']/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  if (stripped.length < 2) return null
-  return `%${escapeLikePattern(stripped)}%`
+  return stripped || null
+}
+
+export function keywordToLikePattern(raw: unknown): string | null {
+  const keyword = sanitizeKeyword(raw)
+  if (!keyword) return null
+  return `%${escapeLikePattern(keyword)}%`
 }
 
 export function toNonNegativeNumber(value: unknown): number | undefined {

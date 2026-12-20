@@ -17,6 +17,7 @@ vi.mock('@/lib/supabase', () => ({
   },
 }))
 
+import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
 import { fetchPublicProperties, fetchPublicPropertyBySlug, submitInquiry } from './api'
 import type { ListingType, PublicPropertyFilters } from './filters'
 
@@ -40,6 +41,9 @@ class MockQuery implements PromiseLike<QueryResult> {
   }
   eq(...args: unknown[]) {
     return this.record('eq', args)
+  }
+  ilike(...args: unknown[]) {
+    return this.record('ilike', args)
   }
   gte(...args: unknown[]) {
     return this.record('gte', args)
@@ -109,6 +113,24 @@ describe('fetchPublicProperties pagination', () => {
     expect(result.total).toBe(1000)
     expect(result.totalPages).toBe(10)
   })
+
+  it('returns an empty page with the real total on a PGRST103/416 out-of-range page', async () => {
+    const outOfRange = new MockQuery({
+      data: null,
+      error: { code: 'PGRST103', status: 416, message: 'Requested range not satisfiable' },
+      count: null,
+    })
+    const countQuery = new MockQuery({ data: null, error: null, count: 1 })
+    mocks.from.mockReturnValueOnce(outOfRange).mockReturnValueOnce(countQuery)
+
+    const result = await fetchPublicProperties({}, 3, 12)
+
+    expect(result).toEqual({ items: [], total: 1, page: 3, pageSize: 12, totalPages: 1 })
+    expect(opArgs(countQuery, 'select')).toEqual([
+      PUBLIC_PROPERTY_COLUMNS,
+      { count: 'exact', head: true },
+    ])
+  })
 })
 
 describe('fetchPublicProperties keyword escaping', () => {
@@ -125,9 +147,11 @@ describe('fetchPublicProperties keyword escaping', () => {
     expect(clause).toContain('area_name.ilike.%a b%')
   })
 
-  it('escapes the % LIKE wildcard', async () => {
-    const clause = await orClause('50%')
-    expect(clause).toContain('%50\\%%')
+  it('escapes the %, _, * and backslash LIKE wildcards', async () => {
+    expect(await orClause('50%')).toContain('%50\\%%')
+    expect(await orClause('a_b')).toContain('%a\\_b%')
+    expect(await orClause('*')).toContain('%\\*%')
+    expect(await orClause('\\')).toContain('%\\\\%')
   })
 
   it('strips parentheses so it cannot inject an extra filter', async () => {
@@ -143,9 +167,9 @@ describe('fetchPublicProperties keyword escaping', () => {
     expect(clause).toContain('%O Brien%')
   })
 
-  it('ignores keywords shorter than 2 characters', async () => {
+  it('ignores empty keywords', async () => {
     const query = mockQuery({ data: [], error: null, count: 0 })
-    await fetchPublicProperties({ q: 'a' })
+    await fetchPublicProperties({ q: '   ' })
     expect(opArgs(query, 'or')).toBeUndefined()
   })
 })
@@ -183,11 +207,13 @@ describe('fetchPublicProperties filters', () => {
     expect(eqs).toEqual([
       ['listing_type', 'rent'],
       ['property_type', 'condo'],
-      ['city', 'Cebu City'],
-      ['province', 'Cebu'],
       ['furnishing', 'fully_furnished'],
       ['property_condition', 'resale'],
       ['is_featured', true],
+    ])
+    expect(query.ops.filter((op) => op.method === 'ilike').map((op) => op.args)).toEqual([
+      ['city', 'Cebu City'],
+      ['province', 'Cebu'],
     ])
     expect(opArgs(query, 'gte')).toEqual(['price', 1000])
     const gtes = query.ops.filter((op) => op.method === 'gte').map((op) => op.args)
@@ -198,6 +224,18 @@ describe('fetchPublicProperties filters', () => {
     ])
     expect(query.ops.filter((op) => op.method === 'lte').map((op) => op.args)).toEqual([
       ['price', 5000],
+    ])
+  })
+})
+
+describe('fetchPublicProperties location filters', () => {
+  it('matches city and province case-insensitively with escaped wildcards', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    await fetchPublicProperties({ city: 'Cebu*', province: '50%_\\' })
+
+    expect(query.ops.filter((op) => op.method === 'ilike').map((op) => op.args)).toEqual([
+      ['city', 'Cebu\\*'],
+      ['province', '50\\%\\_\\\\'],
     ])
   })
 })

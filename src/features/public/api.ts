@@ -4,6 +4,7 @@ import type { Database } from '@/types/database'
 import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
 import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE } from './constants'
 import {
+  escapeLikePattern,
   keywordToLikePattern,
   pickFurnishingType,
   pickListingType,
@@ -53,21 +54,16 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(Math.trunc(value), min), max)
 }
 
-// Pages outside 1..MAX_PAGE are clamped to that range (documented behavior).
-// A request past the last real page simply yields an empty items array.
-export async function fetchPublicProperties(
-  filters: PublicPropertyFilters = {},
-  page = 1,
-  pageSize = DEFAULT_PAGE_SIZE,
-): Promise<PublicPropertyListResult> {
-  const safePageSize = clamp(pageSize, 1, MAX_PAGE_SIZE)
-  const safePage = clamp(page, 1, MAX_PAGE)
-  const from = (safePage - 1) * safePageSize
-  const to = from + safePageSize - 1
+function isRangeNotSatisfiable(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const { code, status } = error as { code?: unknown; status?: unknown }
+  return code === 'PGRST103' || status === 416
+}
 
+function buildPublicPropertiesQuery(filters: PublicPropertyFilters, head = false) {
   let query = supabase
     .from('active_properties')
-    .select(PUBLIC_PROPERTY_COLUMNS, { count: 'exact' })
+    .select(PUBLIC_PROPERTY_COLUMNS, { count: 'exact', head })
 
   const pattern = keywordToLikePattern(filters.q)
   if (pattern) {
@@ -83,10 +79,10 @@ export async function fetchPublicProperties(
   if (propertyType) query = query.eq('property_type', propertyType)
 
   const city = typeof filters.city === 'string' ? filters.city.trim() : ''
-  if (city) query = query.eq('city', city)
+  if (city) query = query.ilike('city', escapeLikePattern(city))
 
   const province = typeof filters.province === 'string' ? filters.province.trim() : ''
-  if (province) query = query.eq('province', province)
+  if (province) query = query.ilike('province', escapeLikePattern(province))
 
   const minPrice = toNonNegativeNumber(filters.min_price)
   if (minPrice !== undefined) query = query.gte('price', minPrice)
@@ -110,6 +106,24 @@ export async function fetchPublicProperties(
     query = query.eq('is_featured', filters.is_featured)
   }
 
+  return query
+}
+
+// Pages outside 1..MAX_PAGE are clamped to that range (documented behavior).
+// A request past the last real page returns an empty page after PostgREST
+// answers 416/PGRST103, with total fetched by a head-only count query.
+export async function fetchPublicProperties(
+  filters: PublicPropertyFilters = {},
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+): Promise<PublicPropertyListResult> {
+  const safePageSize = clamp(pageSize, 1, MAX_PAGE_SIZE)
+  const safePage = clamp(page, 1, MAX_PAGE)
+  const from = (safePage - 1) * safePageSize
+  const to = from + safePageSize - 1
+
+  let query = buildPublicPropertiesQuery(filters)
+
   switch (filters.sort) {
     case 'price_asc':
       query = query
@@ -129,7 +143,19 @@ export async function fetchPublicProperties(
   }
 
   const { data, error, count } = await query.range(from, to)
-  if (error) throw error
+  if (error) {
+    if (!isRangeNotSatisfiable(error)) throw error
+    const countResult = await buildPublicPropertiesQuery(filters, true)
+    if (countResult.error) throw countResult.error
+    const total = typeof countResult.count === 'number' ? countResult.count : 0
+    return {
+      items: [],
+      total,
+      page: safePage,
+      pageSize: safePageSize,
+      totalPages: Math.min(Math.ceil(total / safePageSize), MAX_PAGE),
+    }
+  }
 
   const items = (data ?? []) as ActivePropertyRow[]
   const total = typeof count === 'number' ? count : items.length
