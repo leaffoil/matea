@@ -1,0 +1,322 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  from: vi.fn(),
+  rpc: vi.fn(),
+}))
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    from: mocks.from,
+    rpc: mocks.rpc,
+    storage: {
+      from: () => ({
+        getPublicUrl: (path: string) => ({ data: { publicUrl: `https://cdn.test/${path}` } }),
+      }),
+    },
+  },
+}))
+
+import { fetchPublicProperties, fetchPublicPropertyBySlug, submitInquiry } from './api'
+import type { ListingType, PublicPropertyFilters } from './filters'
+
+type QueryResult = { data?: unknown; error?: unknown; count?: number | null }
+
+class MockQuery implements PromiseLike<QueryResult> {
+  ops: Array<{ method: string; args: unknown[] }> = []
+  private readonly result: QueryResult
+
+  constructor(result: QueryResult) {
+    this.result = result
+  }
+
+  private record(method: string, args: unknown[]) {
+    this.ops.push({ method, args })
+    return this
+  }
+
+  select(...args: unknown[]) {
+    return this.record('select', args)
+  }
+  eq(...args: unknown[]) {
+    return this.record('eq', args)
+  }
+  gte(...args: unknown[]) {
+    return this.record('gte', args)
+  }
+  lte(...args: unknown[]) {
+    return this.record('lte', args)
+  }
+  or(...args: unknown[]) {
+    return this.record('or', args)
+  }
+  order(...args: unknown[]) {
+    return this.record('order', args)
+  }
+  range(...args: unknown[]) {
+    return this.record('range', args)
+  }
+  maybeSingle(...args: unknown[]) {
+    return this.record('maybeSingle', args)
+  }
+
+  then<TResult1 = QueryResult, TResult2 = never>(
+    onfulfilled?: ((value: QueryResult) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): Promise<TResult1 | TResult2> {
+    return Promise.resolve(this.result).then(onfulfilled, onrejected)
+  }
+}
+
+function mockQuery(result: QueryResult): MockQuery {
+  const query = new MockQuery(result)
+  mocks.from.mockReturnValue(query)
+  return query
+}
+
+function opArgs(query: MockQuery, method: string): unknown[] | undefined {
+  return query.ops.find((op) => op.method === method)?.args
+}
+
+beforeEach(() => {
+  mocks.from.mockReset()
+  mocks.rpc.mockReset()
+})
+
+describe('fetchPublicProperties pagination', () => {
+  it('clamps pageSize to 1..MAX_PAGE_SIZE and page to 1..MAX_PAGE', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    const result = await fetchPublicProperties({}, 99, 999)
+
+    expect(result.page).toBe(10)
+    expect(result.pageSize).toBe(24)
+    expect(opArgs(query, 'range')).toEqual([216, 239])
+  })
+
+  it('clamps non-positive values up to 1', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    const result = await fetchPublicProperties({}, 0, 0)
+
+    expect(result.page).toBe(1)
+    expect(result.pageSize).toBe(1)
+    expect(opArgs(query, 'range')).toEqual([0, 0])
+  })
+
+  it('caps totalPages at MAX_PAGE', async () => {
+    mockQuery({ data: [], error: null, count: 1000 })
+    const result = await fetchPublicProperties({}, 1, 12)
+
+    expect(result.total).toBe(1000)
+    expect(result.totalPages).toBe(10)
+  })
+})
+
+describe('fetchPublicProperties keyword escaping', () => {
+  async function orClause(q: string): Promise<string> {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    await fetchPublicProperties({ q })
+    return (opArgs(query, 'or')?.[0] as string) ?? ''
+  }
+
+  it('replaces a comma so it cannot split the filter', async () => {
+    const clause = await orClause('a,b')
+    expect(clause).toContain('title.ilike.%a b%')
+    expect(clause).toContain('city.ilike.%a b%')
+    expect(clause).toContain('area_name.ilike.%a b%')
+  })
+
+  it('escapes the % LIKE wildcard', async () => {
+    const clause = await orClause('50%')
+    expect(clause).toContain('%50\\%%')
+  })
+
+  it('strips parentheses so it cannot inject an extra filter', async () => {
+    const clause = await orClause('x)or(id.eq.1')
+    expect(clause).not.toContain('(')
+    expect(clause).not.toContain(')')
+    expect(clause).toContain('%x or id.eq.1%')
+  })
+
+  it("strips the apostrophe in O'Brien", async () => {
+    const clause = await orClause("O'Brien")
+    expect(clause).not.toContain("'")
+    expect(clause).toContain('%O Brien%')
+  })
+
+  it('ignores keywords shorter than 2 characters', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    await fetchPublicProperties({ q: 'a' })
+    expect(opArgs(query, 'or')).toBeUndefined()
+  })
+})
+
+describe('fetchPublicProperties filters', () => {
+  it('ignores unknown enum values', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    const filters = {
+      listing_type: 'bogus' as unknown as ListingType,
+      property_type: 'nope',
+    } as unknown as PublicPropertyFilters
+    await fetchPublicProperties(filters)
+
+    expect(query.ops.some((op) => op.method === 'eq' && op.args[0] === 'listing_type')).toBe(false)
+    expect(query.ops.some((op) => op.method === 'eq' && op.args[0] === 'property_type')).toBe(false)
+  })
+
+  it('applies known filters and numeric minimums', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    await fetchPublicProperties({
+      listing_type: 'rent',
+      property_type: 'condo',
+      city: ' Cebu City ',
+      province: 'Cebu',
+      min_price: 1000,
+      max_price: 5000,
+      bedrooms: 2,
+      bathrooms: 1.5,
+      furnishing: 'fully_furnished',
+      property_condition: 'resale',
+      is_featured: true,
+    })
+
+    const eqs = query.ops.filter((op) => op.method === 'eq').map((op) => op.args)
+    expect(eqs).toEqual([
+      ['listing_type', 'rent'],
+      ['property_type', 'condo'],
+      ['city', 'Cebu City'],
+      ['province', 'Cebu'],
+      ['furnishing', 'fully_furnished'],
+      ['property_condition', 'resale'],
+      ['is_featured', true],
+    ])
+    expect(opArgs(query, 'gte')).toEqual(['price', 1000])
+    const gtes = query.ops.filter((op) => op.method === 'gte').map((op) => op.args)
+    expect(gtes).toEqual([
+      ['price', 1000],
+      ['bedrooms', 2],
+      ['bathrooms', 1.5],
+    ])
+    expect(query.ops.filter((op) => op.method === 'lte').map((op) => op.args)).toEqual([
+      ['price', 5000],
+    ])
+  })
+})
+
+describe('fetchPublicProperties sorting', () => {
+  it('defaults to newest with an id tiebreak', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    await fetchPublicProperties({})
+
+    expect(query.ops.filter((op) => op.method === 'order').map((op) => op.args)).toEqual([
+      ['published_at', { ascending: false, nullsFirst: false }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  it('sorts price ascending with an id tiebreak', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    await fetchPublicProperties({ sort: 'price_asc' })
+
+    expect(query.ops.filter((op) => op.method === 'order').map((op) => op.args)).toEqual([
+      ['price', { ascending: true, nullsFirst: false }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  it('sorts price descending with an id tiebreak', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    await fetchPublicProperties({ sort: 'price_desc' })
+
+    expect(query.ops.filter((op) => op.method === 'order').map((op) => op.args)).toEqual([
+      ['price', { ascending: false, nullsFirst: false }],
+      ['id', { ascending: true }],
+    ])
+  })
+})
+
+describe('fetchPublicProperties view access', () => {
+  it('queries only active_properties and never selects latitude or longitude', async () => {
+    const query = mockQuery({ data: [], error: null, count: 0 })
+    await fetchPublicProperties({})
+
+    expect(mocks.from).toHaveBeenCalledWith('active_properties')
+    expect(mocks.from).not.toHaveBeenCalledWith('properties')
+    const select = opArgs(query, 'select')?.[0] as string
+    expect(select).not.toMatch(/latitude|longitude/)
+  })
+})
+
+describe('fetchPublicPropertyBySlug', () => {
+  it('returns null when the slug is not found', async () => {
+    mocks.from.mockReturnValueOnce(new MockQuery({ data: null, error: null }))
+    await expect(fetchPublicPropertyBySlug('missing')).resolves.toBeNull()
+  })
+
+  it('loads the view row, ordered images and agent contact', async () => {
+    const propertyQuery = new MockQuery({
+      data: { id: 'p1', agent_id: 'a1', slug: 'x' },
+      error: null,
+    })
+    const imagesQuery = new MockQuery({
+      data: [{ id: 'i1', storage_path: 'a/p/i1.webp', sort_order: 0, alt_text: null, is_cover: true }],
+      error: null,
+    })
+    const agentQuery = new MockQuery({ data: { id: 'a1', full_name: 'Agent' }, error: null })
+    mocks.from
+      .mockReturnValueOnce(propertyQuery)
+      .mockReturnValueOnce(imagesQuery)
+      .mockReturnValueOnce(agentQuery)
+
+    const result = await fetchPublicPropertyBySlug('x')
+
+    expect(mocks.from.mock.calls.map((call) => call[0])).toEqual([
+      'active_properties',
+      'property_images',
+      'agent_contacts',
+    ])
+    expect(result?.images).toHaveLength(1)
+    expect(result?.agent?.id).toBe('a1')
+    expect(opArgs(imagesQuery, 'order')).toEqual(['sort_order', { ascending: true }])
+    const select = opArgs(propertyQuery, 'select')?.[0] as string
+    expect(select).not.toMatch(/latitude|longitude/)
+  })
+})
+
+describe('submitInquiry', () => {
+  it('calls the RPC without a status field', async () => {
+    mocks.rpc.mockResolvedValue({ data: 'inquiry-1', error: null })
+
+    const id = await submitInquiry({
+      agentId: 'a1',
+      propertyId: 'p1',
+      name: 'Jane',
+      email: 'jane@example.test',
+      phone: null,
+      message: 'Hello',
+    })
+
+    expect(id).toBe('inquiry-1')
+    const [fn, args] = mocks.rpc.mock.calls[0] as [string, Record<string, unknown>]
+    expect(fn).toBe('submit_inquiry')
+    expect(args).not.toHaveProperty('status')
+    expect(args).toEqual({
+      p_agent_id: 'a1',
+      p_property_id: 'p1',
+      p_name: 'Jane',
+      p_email: 'jane@example.test',
+      p_phone: '',
+      p_message: 'Hello',
+    })
+  })
+
+  it('throws a friendly message for a known RPC error code', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { code: 'MI004', message: 'Email format is invalid.' },
+    })
+
+    await expect(
+      submitInquiry({ agentId: 'a1', propertyId: 'p1', name: 'Jane', message: 'Hi' }),
+    ).rejects.toThrow('Please enter a valid email address.')
+  })
+})

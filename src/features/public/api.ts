@@ -1,0 +1,213 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { supabase } from '@/lib/supabase'
+import type { Database } from '@/types/database'
+import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
+import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE } from './constants'
+import {
+  keywordToLikePattern,
+  pickFurnishingType,
+  pickListingType,
+  pickPropertyCondition,
+  pickPropertyType,
+  toNonNegativeNumber,
+  type PublicPropertyFilters,
+} from './filters'
+import { mapInquiryError } from './errors'
+
+type ActivePropertyRow = Database['public']['Views']['active_properties']['Row']
+type AgentContactRow = Database['public']['Views']['agent_contacts']['Row']
+type PropertyImageRow = Database['public']['Tables']['property_images']['Row']
+
+export type PublicPropertyImage = Pick<
+  PropertyImageRow,
+  'id' | 'storage_path' | 'sort_order' | 'alt_text' | 'is_cover'
+>
+
+export type PublicPropertyDetail = ActivePropertyRow & {
+  images: PublicPropertyImage[]
+  agent: AgentContactRow | null
+}
+
+export type PublicPropertyListResult = {
+  items: ActivePropertyRow[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
+export type InquiryInput = {
+  agentId: string
+  propertyId: string
+  name: string
+  email?: string | null
+  phone?: string | null
+  message: string
+}
+
+const AGENT_CONTACT_COLUMNS = 'id,full_name,phone,email,whatsapp,messenger_username,photo_path'
+const PROPERTY_IMAGE_COLUMNS = 'id,storage_path,sort_order,alt_text,is_cover'
+
+function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min
+  return Math.min(Math.max(Math.trunc(value), min), max)
+}
+
+// Pages outside 1..MAX_PAGE are clamped to that range (documented behavior).
+// A request past the last real page simply yields an empty items array.
+export async function fetchPublicProperties(
+  filters: PublicPropertyFilters = {},
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+): Promise<PublicPropertyListResult> {
+  const safePageSize = clamp(pageSize, 1, MAX_PAGE_SIZE)
+  const safePage = clamp(page, 1, MAX_PAGE)
+  const from = (safePage - 1) * safePageSize
+  const to = from + safePageSize - 1
+
+  let query = supabase
+    .from('active_properties')
+    .select(PUBLIC_PROPERTY_COLUMNS, { count: 'exact' })
+
+  const pattern = keywordToLikePattern(filters.q)
+  if (pattern) {
+    query = query.or(
+      `title.ilike.${pattern},city.ilike.${pattern},area_name.ilike.${pattern}`,
+    )
+  }
+
+  const listingType = pickListingType(filters.listing_type)
+  if (listingType) query = query.eq('listing_type', listingType)
+
+  const propertyType = pickPropertyType(filters.property_type)
+  if (propertyType) query = query.eq('property_type', propertyType)
+
+  const city = typeof filters.city === 'string' ? filters.city.trim() : ''
+  if (city) query = query.eq('city', city)
+
+  const province = typeof filters.province === 'string' ? filters.province.trim() : ''
+  if (province) query = query.eq('province', province)
+
+  const minPrice = toNonNegativeNumber(filters.min_price)
+  if (minPrice !== undefined) query = query.gte('price', minPrice)
+
+  const maxPrice = toNonNegativeNumber(filters.max_price)
+  if (maxPrice !== undefined) query = query.lte('price', maxPrice)
+
+  const bedrooms = toNonNegativeNumber(filters.bedrooms)
+  if (bedrooms !== undefined) query = query.gte('bedrooms', bedrooms)
+
+  const bathrooms = toNonNegativeNumber(filters.bathrooms)
+  if (bathrooms !== undefined) query = query.gte('bathrooms', bathrooms)
+
+  const furnishing = pickFurnishingType(filters.furnishing)
+  if (furnishing) query = query.eq('furnishing', furnishing)
+
+  const propertyCondition = pickPropertyCondition(filters.property_condition)
+  if (propertyCondition) query = query.eq('property_condition', propertyCondition)
+
+  if (typeof filters.is_featured === 'boolean') {
+    query = query.eq('is_featured', filters.is_featured)
+  }
+
+  switch (filters.sort) {
+    case 'price_asc':
+      query = query
+        .order('price', { ascending: true, nullsFirst: false })
+        .order('id', { ascending: true })
+      break
+    case 'price_desc':
+      query = query
+        .order('price', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: true })
+      break
+    case 'newest':
+    default:
+      query = query
+        .order('published_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: true })
+  }
+
+  const { data, error, count } = await query.range(from, to)
+  if (error) throw error
+
+  const items = (data ?? []) as ActivePropertyRow[]
+  const total = typeof count === 'number' ? count : items.length
+  const totalPages = Math.min(Math.ceil(total / safePageSize), MAX_PAGE)
+
+  return { items, total, page: safePage, pageSize: safePageSize, totalPages }
+}
+
+export async function fetchPublicPropertyBySlug(
+  slug: string,
+): Promise<PublicPropertyDetail | null> {
+  const { data, error } = await supabase
+    .from('active_properties')
+    .select(PUBLIC_PROPERTY_COLUMNS)
+    .eq('slug', slug)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+
+  const property = data as ActivePropertyRow
+
+  let images: PublicPropertyImage[] = []
+  if (property.id) {
+    const { data: imageRows, error: imagesError } = await supabase
+      .from('property_images')
+      .select(PROPERTY_IMAGE_COLUMNS)
+      .eq('property_id', property.id)
+      .order('sort_order', { ascending: true })
+    if (imagesError) throw imagesError
+    images = (imageRows ?? []) as PublicPropertyImage[]
+  }
+
+  let agent: AgentContactRow | null = null
+  if (property.agent_id) {
+    const { data: agentRow, error: agentError } = await supabase
+      .from('agent_contacts')
+      .select(AGENT_CONTACT_COLUMNS)
+      .eq('id', property.agent_id)
+      .maybeSingle()
+    if (agentError) throw agentError
+    agent = (agentRow ?? null) as AgentContactRow | null
+  }
+
+  return { ...property, images, agent }
+}
+
+export async function submitInquiry(input: InquiryInput): Promise<string> {
+  const { data, error } = await supabase.rpc('submit_inquiry', {
+    p_agent_id: input.agentId,
+    p_property_id: input.propertyId,
+    p_name: input.name,
+    p_email: input.email ?? '',
+    p_phone: input.phone ?? '',
+    p_message: input.message,
+  })
+  if (error) throw new Error(mapInquiryError(error))
+  return data
+}
+
+export function usePublicProperties(
+  filters: PublicPropertyFilters = {},
+  page = 1,
+  pageSize = DEFAULT_PAGE_SIZE,
+) {
+  return useQuery({
+    queryKey: ['public-properties', filters, page, pageSize],
+    queryFn: () => fetchPublicProperties(filters, page, pageSize),
+  })
+}
+
+export function usePublicProperty(slug: string | undefined) {
+  return useQuery({
+    queryKey: ['public-property', slug],
+    enabled: Boolean(slug),
+    queryFn: () => fetchPublicPropertyBySlug(slug as string),
+  })
+}
+
+export function useSubmitInquiry() {
+  return useMutation({ mutationFn: submitInquiry })
+}
