@@ -18,7 +18,12 @@ vi.mock('@/lib/supabase', () => ({
 }))
 
 import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
-import { fetchPublicProperties, fetchPublicPropertyBySlug, submitInquiry } from './api'
+import {
+  fetchPublicCities,
+  fetchPublicProperties,
+  fetchPublicPropertyBySlug,
+  submitInquiry,
+} from './api'
 import type { ListingType, PublicPropertyFilters } from './filters'
 
 type QueryResult = { data?: unknown; error?: unknown; count?: number | null }
@@ -281,6 +286,25 @@ describe('fetchPublicProperties view access', () => {
     expect(mocks.from).not.toHaveBeenCalledWith('properties')
     const select = opArgs(query, 'select')?.[0] as string
     expect(select).not.toMatch(/latitude|longitude/)
+  })
+})
+
+describe('fetchPublicCities', () => {
+  it('reads active_properties city values, deduplicates and sorts them', async () => {
+    const query = mockQuery({
+      data: [
+        { city: 'Makati' },
+        { city: 'Cebu City' },
+        { city: ' Makati ' },
+        { city: null },
+        { city: '   ' },
+      ],
+      error: null,
+    })
+
+    await expect(fetchPublicCities()).resolves.toEqual(['Cebu City', 'Makati'])
+    expect(mocks.from).toHaveBeenCalledWith('active_properties')
+    expect(opArgs(query, 'select')).toEqual(['city'])
   })
 })
 

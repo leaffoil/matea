@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
@@ -215,6 +215,27 @@ export async function submitInquiry(input: InquiryInput): Promise<string> {
   return data
 }
 
+export async function fetchPublicCities(): Promise<string[]> {
+  const { data, error } = await supabase.from('active_properties').select('city')
+  if (error) throw error
+  const rows = (data ?? []) as Array<{ city: string | null }>
+  return Array.from(
+    new Set(
+      rows
+        .map((row) => row.city?.trim())
+        .filter((city): city is string => Boolean(city)),
+    ),
+  ).sort((a, b) => a.localeCompare(b))
+}
+
+export function usePublicCities() {
+  return useQuery({
+    queryKey: ['public-property-cities'],
+    queryFn: fetchPublicCities,
+    staleTime: 5 * 60_000,
+  })
+}
+
 export function usePublicProperties(
   filters: PublicPropertyFilters = {},
   page = 1,
@@ -223,6 +244,7 @@ export function usePublicProperties(
   return useQuery({
     queryKey: ['public-properties', filters, page, pageSize],
     queryFn: () => fetchPublicProperties(filters, page, pageSize),
+    placeholderData: keepPreviousData,
   })
 }
 

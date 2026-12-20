@@ -4,7 +4,9 @@ export {
   useSubmitInquiry,
   fetchPublicProperties,
   fetchPublicPropertyBySlug,
+  fetchPublicCities,
   submitInquiry,
+  usePublicCities,
 } from './api'
 export type {
   PublicPropertyDetail,
