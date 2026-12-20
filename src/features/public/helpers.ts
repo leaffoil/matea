@@ -1,3 +1,4 @@
+import { formatPrice } from '@/features/properties/utils/format'
 import { NEW_LISTING_DAYS } from './constants'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -13,6 +14,24 @@ export function isNewListing(
   if (Number.isNaN(published)) return false
   const diff = now.getTime() - published
   return diff >= 0 && diff <= NEW_LISTING_DAYS * DAY_MS
+}
+
+type PriceFields = {
+  price: number | null
+  listing_type: string | null
+  price_period: string | null
+}
+
+export function listingPrice(property: PriceFields): string {
+  const base = formatPrice(property.price)
+  if (property.price == null || property.listing_type !== 'rent') return base
+  const period =
+    property.price_period === 'monthly'
+      ? 'month'
+      : property.price_period === 'yearly'
+        ? 'year'
+        : (property.price_period ?? 'month')
+  return `${base}/${period}`
 }
 
 // Reuse the admin/storage client URL builder so public and admin photos share

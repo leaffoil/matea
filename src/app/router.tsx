@@ -2,7 +2,7 @@ import { createBrowserRouter, Link } from 'react-router-dom'
 import { AdminRoute } from '@/app/admin-route'
 import { PublicListingPage } from '@/features/public/public-listing-page'
 import { PublicLayout } from '@/features/public/public-layout'
-import { PublicPropertyPlaceholderPage } from '@/features/public/public-property-placeholder-page'
+import { PublicPropertyPage } from '@/features/public/public-property-page'
 
 export const router = createBrowserRouter([
   {
@@ -28,7 +28,7 @@ export const router = createBrowserRouter([
   },
   {
     path: '/properties/:slug',
-    element: <PublicPropertyPlaceholderPage />,
+    element: <PublicPropertyPage />,
   },
   {
     path: '/admin/*',

@@ -1,25 +1,12 @@
-import { Link } from 'react-router-dom'
-import { formatPrice } from '@/features/properties/utils/format'
+import { Link, useLocation } from 'react-router-dom'
 import type { PublicPropertyListResult } from './api'
-import { isNewListing, publicImageUrl } from './helpers'
+import { isNewListing, listingPrice, publicImageUrl } from './helpers'
 import { conditionLabel } from './labels'
 
 export type PublicPropertyListItem = PublicPropertyListResult['items'][number]
 
 const cardLinkClass =
   'group flex h-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm transition hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
-
-function listingPrice(property: PublicPropertyListItem): string {
-  const base = formatPrice(property.price)
-  if (property.price == null || property.listing_type !== 'rent') return base
-  const period =
-    property.price_period === 'monthly'
-      ? 'month'
-      : property.price_period === 'yearly'
-        ? 'year'
-        : (property.price_period ?? 'month')
-  return `${base}/${period}`
-}
 
 function factsFor(property: PublicPropertyListItem): string[] {
   const facts: string[] = []
@@ -34,7 +21,8 @@ function factsFor(property: PublicPropertyListItem): string[] {
 }
 
 export function PropertyCard({ property }: { property: PublicPropertyListItem }) {
-  const location = [property.area_name, property.city].filter(Boolean).join(', ')
+  const routerLocation = useLocation()
+  const place = [property.area_name, property.city].filter(Boolean).join(', ')
   const facts = factsFor(property)
   const condition = conditionLabel(property.property_condition)
   const isNew = isNewListing(property.published_at)
@@ -42,7 +30,11 @@ export function PropertyCard({ property }: { property: PublicPropertyListItem })
   const cover = property.cover_image_path ? publicImageUrl(property.cover_image_path) : null
 
   return (
-    <Link to={`/properties/${encodeURIComponent(slug)}`} className={cardLinkClass}>
+    <Link
+      to={`/properties/${encodeURIComponent(slug)}`}
+      state={{ from: `${routerLocation.pathname}${routerLocation.search}` }}
+      className={cardLinkClass}
+    >
       <div className="relative overflow-hidden bg-slate-100">
         {cover ? (
           <img
@@ -80,7 +72,7 @@ export function PropertyCard({ property }: { property: PublicPropertyListItem })
           {property.title ?? 'Untitled listing'}
         </h2>
         <p className="text-lg font-semibold text-slate-900">{listingPrice(property)}</p>
-        <p className="text-sm text-slate-600">{location || 'Location not available'}</p>
+        <p className="text-sm text-slate-600">{place || 'Location not available'}</p>
         {facts.length > 0 ? (
           <p className="mt-1 text-sm text-slate-600">{facts.join(' · ')}</p>
         ) : null}

@@ -1,0 +1,354 @@
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { amenityLabel, type AmenityKey } from '@/features/properties/amenities'
+import { AgentCard } from './agent-card'
+import { usePublicProperty, type PublicPropertyDetail } from './api'
+import { isNewListing, listingPrice } from './helpers'
+import { InquiryForm } from './inquiry-form'
+import {
+  conditionLabel,
+  FURNISHING_LABELS,
+  LISTING_TYPE_LABELS,
+  PROPERTY_TYPE_LABELS,
+} from './labels'
+import { PropertyGallery } from './property-gallery'
+import { PublicLayout } from './public-layout'
+import { youtubeEmbedUrl } from './youtube'
+
+const focusClass =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+const primaryButton = `rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
+const secondaryButton = `rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusClass}`
+
+const numberFormatter = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 })
+
+function locationLine(property: PublicPropertyDetail): string {
+  const parts = [property.area_name, property.barangay, property.city, property.province]
+    .map((part) => part?.trim())
+    .filter((part): part is string => Boolean(part))
+  return Array.from(new Set(parts)).join(', ')
+}
+
+type Spec = { label: string; value: string }
+
+function specsFor(property: PublicPropertyDetail): Spec[] {
+  const condition = conditionLabel(property.property_condition)
+  const furnishing = property.furnishing ? FURNISHING_LABELS[property.furnishing] : null
+  const specs: Array<Spec | null> = [
+    property.bedrooms != null
+      ? { label: 'Bedrooms', value: String(property.bedrooms) }
+      : null,
+    property.bathrooms != null
+      ? { label: 'Bathrooms', value: String(property.bathrooms) }
+      : null,
+    property.parking_slots != null
+      ? {
+          label: 'Parking',
+          value: `${property.parking_slots} ${property.parking_slots === 1 ? 'slot' : 'slots'}`,
+        }
+      : null,
+    property.floor_area_sqm != null
+      ? { label: 'Floor area', value: `${numberFormatter.format(property.floor_area_sqm)} sqm` }
+      : null,
+    property.lot_area_sqm != null
+      ? { label: 'Lot area', value: `${numberFormatter.format(property.lot_area_sqm)} sqm` }
+      : null,
+    furnishing ? { label: 'Furnishing', value: furnishing } : null,
+    condition ? { label: 'Condition', value: condition } : null,
+  ]
+  return specs.filter((spec): spec is Spec => spec !== null)
+}
+
+function backTarget(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from
+  if (typeof from === 'string' && /^\/properties(?:\?|$)/.test(from)) return from
+  return '/properties'
+}
+
+async function copyToClipboard(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  const copied = document.execCommand('copy')
+  document.body.removeChild(textarea)
+  if (!copied) throw new Error('Copy failed')
+}
+
+function ShareSection() {
+  const [message, setMessage] = useState<string | null>(null)
+
+  const copyLink = async () => {
+    try {
+      await copyToClipboard(window.location.href)
+      setMessage('Link copied.')
+    } catch {
+      setMessage("Couldn't copy the link. Copy it from the address bar instead.")
+    }
+  }
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-4">
+      <h2 className="text-base font-semibold text-slate-900">Share</h2>
+      <button type="button" onClick={() => void copyLink()} className={`mt-3 w-full ${secondaryButton}`}>
+        Copy link
+      </button>
+      <p
+        role="status"
+        aria-live="polite"
+        className="mt-2 min-h-[1.25rem] text-sm text-slate-600"
+      >
+        {message}
+      </p>
+    </section>
+  )
+}
+
+function DetailSkeleton() {
+  return (
+    <PublicLayout>
+      <div aria-busy="true" className="space-y-6">
+        <p role="status" className="sr-only">
+          Loading listing…
+        </p>
+        <div className="h-4 w-32 animate-pulse rounded bg-slate-200" />
+        <div className="space-y-3">
+          <div className="h-8 w-3/4 animate-pulse rounded bg-slate-200" />
+          <div className="h-7 w-40 animate-pulse rounded bg-slate-200" />
+          <div className="h-4 w-64 animate-pulse rounded bg-slate-200" />
+        </div>
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="space-y-4">
+            <div className="aspect-[4/3] w-full animate-pulse rounded-lg bg-slate-200" />
+            <div className="h-40 animate-pulse rounded-lg bg-slate-200" />
+          </div>
+          <div className="h-64 animate-pulse rounded-lg bg-slate-200" />
+        </div>
+      </div>
+    </PublicLayout>
+  )
+}
+
+export function PublicPropertyPage() {
+  const { slug } = useParams<{ slug: string }>()
+  const routerLocation = useLocation()
+  const propertyQuery = usePublicProperty(slug)
+  const property = propertyQuery.data
+  const title = property?.title?.trim() || 'Property'
+  const place = property ? locationLine(property) : ''
+
+  useEffect(() => {
+    if (propertyQuery.isPending) return
+    if (propertyQuery.isError) {
+      document.title = 'Unable to load listing | Matea'
+      return
+    }
+    if (!property) {
+      document.title = 'Listing not available | Matea'
+      return
+    }
+
+    const listingTitle = property.title?.trim() || 'Property'
+    document.title = `${listingTitle} | Matea`
+
+    const listingPlace = locationLine(property)
+    const description = (
+      property.description?.trim() ||
+      (listingPlace ? `${listingTitle} in ${listingPlace}` : listingTitle)
+    )
+      .replace(/\s+/g, ' ')
+      .slice(0, 160)
+
+    let meta = document.head.querySelector('meta[name="description"]')
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.setAttribute('name', 'description')
+      document.head.appendChild(meta)
+    }
+    meta.setAttribute('content', description)
+  }, [property, propertyQuery.isError, propertyQuery.isPending])
+
+  if (propertyQuery.isPending) return <DetailSkeleton />
+
+  if (propertyQuery.isError) {
+    return (
+      <PublicLayout>
+        <section role="alert" className="mx-auto max-w-2xl space-y-4 py-8">
+          <h1 className="text-2xl font-semibold text-slate-900">Couldn't load this listing</h1>
+          <p className="text-slate-600">Check your connection and try again.</p>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => void propertyQuery.refetch()}
+              className={primaryButton}
+            >
+              Retry
+            </button>
+            <Link to="/properties" className={secondaryButton}>
+              Back to properties
+            </Link>
+          </div>
+        </section>
+      </PublicLayout>
+    )
+  }
+
+  if (!property) {
+    return (
+      <PublicLayout>
+        <section className="mx-auto max-w-2xl space-y-4 py-8">
+          <h1 className="text-2xl font-semibold text-slate-900">
+            This listing is no longer available
+          </h1>
+          <p className="text-slate-600">It may have been sold, rented, or removed.</p>
+          <Link to="/properties" className={primaryButton}>
+            Browse properties
+          </Link>
+        </section>
+      </PublicLayout>
+    )
+  }
+
+  const specs = specsFor(property)
+  const amenities = property.amenities ?? []
+  const youtubeUrl = youtubeEmbedUrl(property.youtube_video_id)
+  const condition = conditionLabel(property.property_condition)
+  const propertyId = property.id
+  const agentId = property.agent_id
+  const from = backTarget(routerLocation.state)
+
+  const badges = [
+    isNewListing(property.published_at)
+      ? { label: 'New Listing', className: 'bg-emerald-600 text-white' }
+      : null,
+    property.is_featured
+      ? { label: 'Featured', className: 'bg-amber-500 text-white' }
+      : null,
+    condition ? { label: condition, className: 'bg-slate-900 text-white' } : null,
+  ].filter((badge): badge is { label: string; className: string } => badge !== null)
+
+  return (
+    <PublicLayout>
+      <div className="space-y-6">
+        <Link
+          to={from}
+          className={`inline-flex rounded-md text-sm font-medium text-slate-700 hover:text-slate-900 ${focusClass}`}
+        >
+          &larr; Back to properties
+        </Link>
+
+        <header className="space-y-3">
+          <h1 className="break-words text-2xl font-semibold text-slate-900 sm:text-3xl">
+            {title}
+          </h1>
+          <p className="text-2xl font-semibold text-slate-900">{listingPrice(property)}</p>
+          <p className="text-slate-600">{place || 'Location not available'}</p>
+
+          <div className="flex flex-wrap gap-2">
+            {badges.map((badge) => (
+              <span
+                key={badge.label}
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ${badge.className}`}
+              >
+                {badge.label}
+              </span>
+            ))}
+            {property.listing_type ? (
+              <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700">
+                {LISTING_TYPE_LABELS[property.listing_type]}
+              </span>
+            ) : null}
+            {property.property_type ? (
+              <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700">
+                {PROPERTY_TYPE_LABELS[property.property_type]}
+              </span>
+            ) : null}
+          </div>
+        </header>
+
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-8">
+            <PropertyGallery images={property.images} title={property.title} />
+
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold text-slate-900">Property details</h2>
+              {specs.length > 0 ? (
+                <dl className="grid grid-cols-2 gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3">
+                  {specs.map((spec) => (
+                    <div key={spec.label}>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                        {spec.label}
+                      </dt>
+                      <dd className="mt-1 text-sm font-medium text-slate-900">{spec.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="text-sm text-slate-600">No property details provided.</p>
+              )}
+            </section>
+
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold text-slate-900">Description</h2>
+              {property.description?.trim() ? (
+                <p className="whitespace-pre-line break-words text-slate-700">
+                  {property.description}
+                </p>
+              ) : (
+                <p className="text-sm text-slate-600">No description provided.</p>
+              )}
+            </section>
+
+            {amenities.length > 0 ? (
+              <section className="space-y-3">
+                <h2 className="text-lg font-semibold text-slate-900">Amenities</h2>
+                <ul className="grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
+                  {amenities.map((key) => (
+                    <li key={key} className="flex items-center gap-2">
+                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                      {amenityLabel(key as AmenityKey)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            {youtubeUrl ? (
+              <section className="space-y-3">
+                <h2 className="text-lg font-semibold text-slate-900">Video</h2>
+                <iframe
+                  src={youtubeUrl}
+                  title={`${title} video`}
+                  loading="lazy"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  className="aspect-video w-full rounded-lg border border-slate-200"
+                />
+              </section>
+            ) : null}
+          </div>
+
+          <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+            <ShareSection />
+            <AgentCard agent={property.agent} />
+            {propertyId && agentId ? (
+              <InquiryForm propertyId={propertyId} agentId={agentId} title={title} />
+            ) : (
+              <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
+                Inquiries are unavailable for this listing.
+              </p>
+            )}
+          </aside>
+        </div>
+      </div>
+    </PublicLayout>
+  )
+}
