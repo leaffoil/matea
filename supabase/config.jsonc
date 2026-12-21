@@ -465,6 +465,14 @@
     // },
   },
 
+  // Edge Functions. Auth for notify-inquiry is the shared x-webhook-secret
+  // header checked inside the function, not a Supabase JWT.
+  "functions": {
+    "notify-inquiry": {
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,
