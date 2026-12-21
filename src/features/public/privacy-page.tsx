@@ -65,9 +65,9 @@ export function PrivacyNotice(): ReactNode {
         <h2 className="text-xl font-medium text-slate-900">Contact us</h2>
         <p>
           To make a request or ask a question about this notice, email{' '}
-          {/* TODO: replace the placeholder contact email with the monitored address before launch. */}
-          <a href="mailto:privacy@matea.test" className="underline">
-            privacy@matea.test
+          {/* TODO: the contact address is set; the notice still needs review before launch. */}
+          <a href="mailto:mateatolato@gmail.com" className="underline">
+            mateatolato@gmail.com
           </a>
           .
         </p>
