@@ -12,18 +12,10 @@ export const inquirySchema = z
       .string()
       .trim()
       .max(254, 'That email address is too long.')
-      .refine(
-        (value) => value === '' || isValidEmail(value),
-        'Please enter a valid email address.',
-      )
+      .refine((value) => value === '' || isValidEmail(value), 'Please enter a valid email address.')
       .optional()
       .default(''),
-    phone: z
-      .string()
-      .trim()
-      .max(30, 'That phone number is too long.')
-      .optional()
-      .default(''),
+    phone: z.string().trim().max(30, 'That phone number is too long.').optional().default(''),
     message: z
       .string()
       .trim()
@@ -31,6 +23,10 @@ export const inquirySchema = z
       .max(2000, 'Message must be 2000 characters or fewer.'),
     // Honeypot: real users never see or fill this field.
     website: z.string().optional().default(''),
+    // Consent is only checked at submit time and is not stored in the database.
+    consent: z.boolean().refine((value) => value, {
+      message: 'Please agree to the Privacy Notice before sending your inquiry.',
+    }),
   })
   .superRefine((data, ctx) => {
     if (!data.email && !data.phone) {
@@ -52,5 +48,6 @@ export function inquiryDefaults(title: string): InquiryFormInput {
     phone: '',
     message: `Hi, I'm interested in ${title}.`,
     website: '',
+    consent: false,
   }
 }

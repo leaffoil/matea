@@ -15,10 +15,7 @@ const inputClass =
 const labelClass = 'block text-sm font-medium text-slate-700'
 const errorClass = 'mt-1 text-sm text-red-600'
 
-const FRIENDLY_MESSAGES = new Set([
-  ...Object.values(INQUIRY_ERROR_MESSAGES),
-  INQUIRY_GENERIC_ERROR,
-])
+const FRIENDLY_MESSAGES = new Set([...Object.values(INQUIRY_ERROR_MESSAGES), INQUIRY_GENERIC_ERROR])
 
 function friendlyInquiryError(error: unknown): string {
   if (error instanceof Error && FRIENDLY_MESSAGES.has(error.message)) return error.message
@@ -154,8 +151,43 @@ export function InquiryForm({ propertyId, agentId, title }: InquiryFormProps) {
           {errors.message ? <p className={errorClass}>{errors.message.message}</p> : null}
         </div>
 
+        <div>
+          <div className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              id="inquiry-consent"
+              required
+              aria-invalid={errors.consent ? true : undefined}
+              aria-describedby={errors.consent ? 'inquiry-consent-error' : undefined}
+              className="mt-1 h-4 w-4 rounded border border-slate-500 bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+              {...register('consent')}
+            />
+            <label htmlFor="inquiry-consent" className="text-sm text-slate-700">
+              I agree that my details will be shared with the listing agent to respond to my
+              inquiry.{' '}
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noopener"
+                className="font-medium text-slate-900 underline"
+              >
+                Privacy Notice
+              </a>
+              .
+            </label>
+          </div>
+          {errors.consent ? (
+            <p id="inquiry-consent-error" role="alert" className={errorClass}>
+              {errors.consent.message}
+            </p>
+          ) : null}
+        </div>
+
         {formError ? (
-          <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p
+            role="alert"
+            className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700"
+          >
             {formError}
           </p>
         ) : null}

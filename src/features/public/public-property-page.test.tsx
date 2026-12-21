@@ -109,6 +109,7 @@ function fillContact() {
   fireEvent.change(screen.getByLabelText('Email'), {
     target: { value: 'jane@example.com' },
   })
+  fireEvent.click(screen.getByRole('checkbox', { name: /I agree that my details/ }))
 }
 
 beforeEach(() => {
@@ -165,9 +166,7 @@ describe('PublicPropertyPage', () => {
     expect(screen.getByText('Gym')).toBeTruthy()
 
     const iframe = document.querySelector('iframe')
-    expect(iframe?.getAttribute('src')).toBe(
-      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
-    )
+    expect(iframe?.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')
     expect(iframe?.getAttribute('loading')).toBe('lazy')
 
     expect(screen.getByText('Agent Smith')).toBeTruthy()
@@ -191,9 +190,9 @@ describe('PublicPropertyPage', () => {
     expect(image.getAttribute('height')).toBe('900')
 
     expect(document.title).toBe('Test Listing | Matea')
-    expect(
-      document.head.querySelector('meta[name="description"]')?.getAttribute('content'),
-    ).toBe('Line one Line two')
+    expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
+      'Line one Line two',
+    )
   })
 
   it('puts the cover first and supports gallery buttons and keyboard arrows', () => {
@@ -268,19 +267,19 @@ describe('PublicPropertyPage', () => {
       state: { from: '/properties?page=2&city=Makati' },
     })
 
-    expect(
-      screen.getByRole('link', { name: /Back to properties/ }).getAttribute('href'),
-    ).toBe('/properties?page=2&city=Makati')
+    expect(screen.getByRole('link', { name: /Back to properties/ }).getAttribute('href')).toBe(
+      '/properties?page=2&city=Makati',
+    )
   })
 
   it('falls back to the plain listing page for the back link', () => {
     renderPage()
-    expect(
-      screen.getByRole('link', { name: /Back to properties/ }).getAttribute('href'),
-    ).toBe('/properties')
+    expect(screen.getByRole('link', { name: /Back to properties/ }).getAttribute('href')).toBe(
+      '/properties',
+    )
   })
 
-  it('validates name, message and at least one contact method', async () => {
+  it('validates name, message, consent and at least one contact method', async () => {
     renderPage()
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: '' } })
 
@@ -289,11 +288,51 @@ describe('PublicPropertyPage', () => {
     expect(await screen.findByText('Please enter your name.')).toBeTruthy()
     expect(await screen.findByText('Please enter a message.')).toBeTruthy()
     expect(
-      await screen.findByText(
-        'Please include an email or phone number so the agent can reply.',
-      ),
+      await screen.findByText('Please include an email or phone number so the agent can reply.'),
+    ).toBeTruthy()
+    expect(
+      await screen.findByText('Please agree to the Privacy Notice before sending your inquiry.'),
     ).toBeTruthy()
     expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('does not call the RPC when consent is unchecked and links to the privacy notice', async () => {
+    renderPage()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Jane Buyer' } })
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'jane@example.com' },
+    })
+
+    const consent = screen.getByRole('checkbox', {
+      name: /I agree that my details will be shared with the listing agent/,
+    }) as HTMLInputElement
+    expect(consent.checked).toBe(false)
+
+    const form = screen.getByRole('button', { name: 'Send inquiry' }).closest('form')!
+    const privacyLink = within(form).getByRole('link', { name: 'Privacy Notice' })
+    expect(privacyLink.getAttribute('href')).toBe('/privacy')
+    expect(privacyLink.getAttribute('target')).toBe('_blank')
+    expect(privacyLink.getAttribute('rel')).toBe('noopener')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send inquiry' }))
+
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Please agree to the Privacy Notice before sending your inquiry.',
+    )
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('renders footer links to browse properties and the privacy notice', () => {
+    renderPage()
+    const footer = screen.getByRole('contentinfo')
+
+    expect(
+      within(footer).getByRole('link', { name: 'Browse properties' }).getAttribute('href'),
+    ).toBe('/properties')
+    expect(within(footer).getByRole('link', { name: 'Privacy Notice' }).getAttribute('href')).toBe(
+      '/privacy',
+    )
   })
 
   it('skips the RPC when the honeypot is filled', async () => {
@@ -305,9 +344,7 @@ describe('PublicPropertyPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Send inquiry' }))
 
-    expect(
-      await screen.findByText('Thanks! Your inquiry has been sent to the agent.'),
-    ).toBeTruthy()
+    expect(await screen.findByText('Thanks! Your inquiry has been sent to the agent.')).toBeTruthy()
     expect(mutateAsync).not.toHaveBeenCalled()
   })
 
@@ -318,9 +355,7 @@ describe('PublicPropertyPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Send inquiry' }))
 
-    expect(
-      await screen.findByText('Thanks! Your inquiry has been sent to the agent.'),
-    ).toBeTruthy()
+    expect(await screen.findByText('Thanks! Your inquiry has been sent to the agent.')).toBeTruthy()
     expect(mutateAsync).toHaveBeenCalledWith({
       agentId: 'a1',
       propertyId: 'p1',
@@ -364,8 +399,6 @@ describe('PublicPropertyPage', () => {
 
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
     resolve('inquiry-id')
-    expect(
-      await screen.findByText('Thanks! Your inquiry has been sent to the agent.'),
-    ).toBeTruthy()
+    expect(await screen.findByText('Thanks! Your inquiry has been sent to the agent.')).toBeTruthy()
   })
 })
