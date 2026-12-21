@@ -27,6 +27,21 @@ export function PublicLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">{children}</main>
+      <footer className="border-t border-slate-200 bg-white py-3 text-sm text-slate-500">
+        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-4 sm:px-6">
+          <Link to="/properties" className={`rounded-md hover:underline ${focusClass}`}>
+            Browse properties
+          </Link>
+          <Link
+            to="/privacy"
+            target="_blank"
+            rel="noopener"
+            className={`rounded-md hover:underline ${focusClass}`}
+          >
+            Privacy Notice
+          </Link>
+        </div>
+      </footer>
     </div>
   )
 }
