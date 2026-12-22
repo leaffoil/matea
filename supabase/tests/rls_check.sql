@@ -151,7 +151,11 @@ values
   ('a0000000-0000-0000-0000-000000000005',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'rls-check-archived', 'Fake Archived',
    'sale', 'house_and_lot', 'archived', 1000000, null, 'Fake City',
-   null, null, null, null, null);
+   null, null, null, null, null),
+  ('d0000000-0000-0000-0000-000000000002',
+   'cccccccc-cccc-cccc-cccc-cccccccccccc', 'rls-check-inactive-draft',
+   'Fake Inactive Draft', 'sale', 'house_and_lot', 'draft', 1000000, null,
+   'Fake City', null, null, null, null, null);
 
 insert into public.property_images (id, property_id, storage_path, is_cover) values
   ('10000000-0000-0000-0000-000000000001',
@@ -177,7 +181,15 @@ insert into public.property_images (id, property_id, storage_path, is_cover) val
    ('10000000-0000-0000-0000-000000000006',
    'a0000000-0000-0000-0000-000000000005',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000005/archived.webp',
+   true),
+   ('10000000-0000-0000-0000-000000000007',
+   'd0000000-0000-0000-0000-000000000002',
+   'cccccccc-cccc-cccc-cccc-cccccccccccc/d0000000-0000-0000-0000-000000000002/inactive.webp',
    true);
+
+insert into storage.objects (bucket_id, name) values
+  ('property-images',
+   'cccccccc-cccc-cccc-cccc-cccccccccccc/d0000000-0000-0000-0000-000000000002/77777777-7777-7777-7777-777777777777.webp');
 
 insert into public.inquiries
   (id, property_id, agent_id, name, email, message, status)
@@ -379,6 +391,79 @@ select rls_check.expect(
   (select count(*) from public.inquiries where email like 'rls-check-%') = 0,
   'a different authenticated user does not see the owner inquiries'
 );
+
+-- 4b. Inactive agents are denied owner access -------------------------------
+
+set local request.jwt.claims =
+  '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}';
+
+select rls_check.expect(
+  (select count(*) from public.agents
+    where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and is_active = false) = 1,
+  'inactive agent can read their own inactive row'
+);
+
+select rls_check.expect(
+  (select public.current_agent_id()) is null,
+  'current_agent_id returns null for an inactive agent'
+);
+
+select rls_check.expect(
+  (select count(*) from public.properties
+    where id = 'd0000000-0000-0000-0000-000000000002') = 0,
+  'inactive agent cannot read their own property'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'd0000000-0000-0000-0000-000000000002') = 0,
+  'inactive agent cannot read their own property images'
+);
+
+select rls_check.expect(
+  (select count(*) from public.inquiries
+    where agent_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc') = 0,
+  'inactive agent cannot read their own inquiries'
+);
+
+select rls_check.expect_affected(
+  $$update public.agents set bio = 'Inactive edit'
+    where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'$$,
+  0,
+  'inactive agent cannot update their own agent row'
+);
+
+select rls_check.expect_denied(
+  $$update public.agents set is_active = true
+    where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'$$,
+  'inactive agent cannot reactivate themselves'
+);
+
+select rls_check.expect_affected(
+  $$update public.properties set title = 'Inactive edit'
+    where id = 'd0000000-0000-0000-0000-000000000002'$$,
+  0,
+  'inactive agent cannot update their own property'
+);
+
+select rls_check.expect_error(
+  $$insert into public.properties
+      (agent_id, slug, title, listing_type, property_type, price)
+    values
+      ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'rls-check-inactive-new',
+       'Fake Inactive New', 'sale', 'house_and_lot', 1000000)$$,
+  'inactive agent cannot insert a property'
+);
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name like 'cccccccc-cccc-cccc-cccc-cccccccccccc/%') = 0,
+  'inactive agent cannot read their own storage objects'
+);
+
+set local request.jwt.claims =
+  '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
 
 -- 5. Non-owner write access --------------------------------------------------
 
