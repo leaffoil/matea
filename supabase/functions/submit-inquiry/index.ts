@@ -1,12 +1,7 @@
-import { createClient } from 'npm:@supabase/supabase-js@2'
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 const TURNSTILE_TIMEOUT_MS = 8_000
-const TEST_SECRET_KEYS = new Set([
-  '1x0000000000000000000000000000000AA',
-  '2x0000000000000000000000000000000AA',
-  '3x0000000000000000000000000000000AA',
-])
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -34,27 +29,21 @@ function isIpAddress(value: string): boolean {
 }
 
 function getClientIp(request: Request): string | null {
-  // Never trust the left side of x-forwarded-for: clients can prepend their own
-  // value. The gateway sets x-real-ip and appends its observed peer to the right.
-  const realIp = request.headers.get('x-real-ip')?.trim()
-  if (realIp && isIpAddress(realIp)) return realIp
-
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',') ?? []
-  for (let index = forwarded.length - 1; index >= 0; index -= 1) {
-    const ip = forwarded[index].trim()
-    if (isIpAddress(ip)) return ip
-  }
-
+  // Cloudflare sets cf-connecting-ip to the original client IP. Require it.
+  // Never fall back to x-real-ip or x-forwarded-for: those headers are
+  // client-controlled and can be forged by anyone not behind Cloudflare.
   const cloudflareIp = request.headers.get('cf-connecting-ip')?.trim()
   if (cloudflareIp && isIpAddress(cloudflareIp)) return cloudflareIp
   return null
 }
 
-function expectedHostname(secretKey: string): string | null {
+function expectedHostname(): string | null {
+  // Preferred hostname from explicit override.
   const override = (Deno.env.get('TURNSTILE_EXPECTED_HOSTNAME') ?? '').trim().toLowerCase()
   if (override) return override
-  // Cloudflare's always-pass test secret always reports example.com.
-  if (TEST_SECRET_KEYS.has(secretKey)) return 'example.com'
+  // Fall back to SITE_URL hostname. In production SITE_URL is a remote host;
+  // on matea-dev it must be set to the production domain and never to a local
+  // address. A missing hostname causes the verification to fail closed.
   const siteUrl = Deno.env.get('SITE_URL') ?? ''
   try {
     const hostname = new URL(siteUrl).hostname.toLowerCase()
@@ -109,7 +98,7 @@ function bodyString(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
-Deno.serve(async (request) => {
+async function handler(request: Request) {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders })
   }
@@ -138,7 +127,16 @@ Deno.serve(async (request) => {
     console.error('submit-inquiry misconfigured: TURNSTILE_SECRET_KEY')
     return json({ error: 'server_error' }, 500)
   }
-  const hostname = expectedHostname(secretKey)
+  const TEST_SECRET_KEYS = new Set([
+    '1x0000000000000000000000000000000AA',
+    '2x0000000000000000000000000000000AA',
+    '3x0000000000000000000000000000000AA',
+  ])
+  if (TEST_SECRET_KEYS.has(secretKey) && Deno.env.get('ALLOW_TURNSTILE_TEST_KEYS') !== 'true') {
+    console.error('submit-inquiry misconfigured: test secret without ALLOW_TURNSTILE_TEST_KEYS')
+    return json({ error: 'server_error' }, 500)
+  }
+  const hostname = expectedHostname()
   if (!hostname) {
     console.error('submit-inquiry misconfigured: SITE_URL or TURNSTILE_EXPECTED_HOSTNAME')
     return json({ error: 'server_error' }, 500)
@@ -152,6 +150,17 @@ Deno.serve(async (request) => {
   const verified = await verifyTurnstile(turnstileToken, secretKey, ip, hostname)
   if (!verified) {
     return json({ error: 'verification_failed', code: 'TURNSTILE_FAILED' }, 403)
+  }
+
+  // Validate agentId and propertyId as UUIDs
+  const agentId = bodyString(body.agentId)
+  const propertyId = bodyString(body.propertyId)
+  const isValidUuid = (u: string): boolean => /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(u)
+  if (agentId && !isValidUuid(agentId)) {
+    return json({ error: 'invalid_request' }, 400)
+  }
+  if (propertyId && !isValidUuid(propertyId)) {
+    return json({ error: 'invalid_request' }, 400)
   }
 
   const salt = Deno.env.get('INQUIRY_IP_HASH_SALT') ?? ''
@@ -219,4 +228,6 @@ Deno.serve(async (request) => {
   }
 
   return json({ id: data }, 200)
-})
+}
+
+Deno.serve(handler)

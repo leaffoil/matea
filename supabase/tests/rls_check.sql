@@ -441,6 +441,20 @@ select rls_check.expect(
   'inactive agent can read their own inactive row'
 );
 
+-- Inactive agent cannot read an active listing (policy: agent must be active)
+select rls_check.expect(
+  (select count(*) from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000001'
+      and agent_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc') = 0,
+  'inactive agent cannot read an active property'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'a0000000-0000-0000-0000-000000000001') = 0,
+  'inactive agent cannot read active property images'
+);
+
 select rls_check.expect(
   (select public.current_agent_id()) is null,
   'current_agent_id returns null for an inactive agent'

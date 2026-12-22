@@ -71,7 +71,11 @@ Required Edge Function secrets:
 | --- | --- |
 | `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile secret key for the production widget. |
 | `INQUIRY_IP_HASH_SALT` | Random server-side salt (at least 16 chars; use 32+ random bytes, e.g. `openssl rand -hex 32`) for IP hashes. Rotating it resets rate-limit buckets. |
-| `SITE_URL` | Production site origin, e.g. `https://your-production-domain`. The Edge Function also uses its hostname as the expected Turnstile hostname. |
+| `SITE_URL` | Production site origin, e.g. `https://your-production-domain`. Already
+required by the existing notification setup; confirm it is still present rather
+than replacing it blindly. The Edge Function uses `SUPABASE_URL`'s hostname as
+the expected Turnstile hostname (so use `SUPABASE_URL=http://localhost:54321`
+locally or set `TURNSTILE_EXPECTED_HOSTNAME` explicitly).
 | `WEBHOOK_SECRET` | Existing `notify-inquiry` webhook header secret (must match the Database Webhook header). |
 | `RESEND_API_KEY` | Existing Resend API key for inquiry notifications. |
 | `NOTIFY_FROM` | Existing verified Resend sender. |
@@ -207,6 +211,11 @@ Smoke checks:
    Missing/invalid Turnstile verification, a non-200 siteverify response, a
    timeout, or a hostname mismatch all fail closed with this response. Check
    Edge Functions → `submit-inquiry` logs: no secrets or raw IPs are logged.
+5. IP-hash stability: send requests to the Edge Function with fake, changing
+   `x-real-ip` and `x-forwarded-for` headers (e.g. `8.8.8.8` vs
+   `1.2.3.4`) while keeping `cf-connecting-ip` fixed to the same value.
+   Confirm the stored `ip_hash` stays the same across requests (proof that the
+   stored hash derives only from `cf-connecting-ip`).
 
 ## 4. Merge to main and deploy the frontend
 

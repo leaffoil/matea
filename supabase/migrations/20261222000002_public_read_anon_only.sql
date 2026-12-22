@@ -21,18 +21,29 @@
 --     using (exists (select 1 from public.properties p where p.id = property_images.property_id));
 
 drop policy if exists "agents_public_select" on public.agents;
+-- Agents: anon can read agent rows where is_active = true.
 create policy "agents_public_select"
   on public.agents
   for select
   to anon
   using (is_active = true);
 
+-- Public reads require an active listing AND an active agent. anon cannot read
+-- agents.is_active (column grant omits it), so the exists() subquery references
+-- only agent_id and relies on agents RLS (agents_public_select: is_active =
+-- true) to filter out inactive agents, matching the storage policy in
+-- 20261222000003.
 drop policy if exists "properties_public_select" on public.properties;
 create policy "properties_public_select"
   on public.properties
   for select
   to anon
-  using (status = 'active');
+  using (
+    status = 'active'
+    and exists (
+      select 1 from public.agents a2 where a2.id = agent_id
+    )
+  );
 
 drop policy if exists "property_images_public_select" on public.property_images;
 create policy "property_images_public_select"

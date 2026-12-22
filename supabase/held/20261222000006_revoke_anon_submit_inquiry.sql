@@ -9,6 +9,10 @@
 -- Rollback:
 --   grant execute on function public.submit_inquiry(uuid, uuid, text, text, text, text)
 --     to anon;
+--   grant execute on function public.submit_inquiry(uuid, uuid, text, text, text, text)
+--     to authenticated;
 
 revoke execute on function public.submit_inquiry(uuid, uuid, text, text, text, text)
   from anon;
+revoke execute on function public.submit_inquiry(uuid, uuid, text, text, text, text)
+  from authenticated;
