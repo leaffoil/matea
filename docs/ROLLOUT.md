@@ -10,7 +10,7 @@ into `supabase/migrations` until their matching smoke tests pass:
 - C2 (`supabase/held/20261222000004_private_image_bucket.sql`) — move back with
   a new, later timestamp at Step 6, after signed-URL smoke tests pass.
 - F1 (`20261222000005_inquiry_rate_limit.sql`) — rate-limit table/function and
-  merged `MI011`; keeps direct anon execute for the old frontend.
+  merged `MI011`; keeps direct anon execute for the legacy form (before Turnstile).
 - F2 (`supabase/held/20261222000006_revoke_anon_submit_inquiry.sql`) — move back
   with a new, later timestamp at Step 7, after the Edge Function and new form
   are live.
@@ -21,10 +21,17 @@ all existing migrations when moving a held file back.
 
 ## 0. Preconditions (before merging to main)
 
+- Back up the database outside the repository:
+  ```bash
+  mkdir -p ~/matea-backups && chmod 700 ~/matea-backups
+  npx supabase db dump --remote=fkhkhwylxjboshxztvrx > ~/matea-backups/schema-$(date +%Y%m%d).sql
+  npx supabase db dump --data-only --remote=fkhkhwylxjboshxztvrx > ~/matea-backups/data-$(date +%Y%m%d).sql
+  ls -l ~/matea-backups
+  ```
+  Both files must be non-empty. The data dump holds personal information. Photo files in Storage are not included.
 - Confirm the linked project is `matea-dev`: `npx supabase projects list` shows
   `"name":"matea-dev"` with the ref `fkhkhwylxjboshxztvrx` and `"linked":true`
   (also `cat supabase/.temp/project-ref`). Never target another project.
-- Confirm a current backup or PITR restore point exists. Note the restore point.
 - Confirm `supabase/seed-local.sql` is **not** applied to `matea-dev`.
 - Confirm the review-fix branch is built and green locally:
   ```bash
@@ -71,11 +78,7 @@ Required Edge Function secrets:
 | --- | --- |
 | `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile secret key for the production widget. |
 | `INQUIRY_IP_HASH_SALT` | Random server-side salt (at least 16 chars; use 32+ random bytes, e.g. `openssl rand -hex 32`) for IP hashes. Rotating it resets rate-limit buckets. |
-| `SITE_URL` | Production site origin, e.g. `https://your-production-domain`. Already
-required by the existing notification setup; confirm it is still present rather
-than replacing it blindly. The Edge Function uses `SUPABASE_URL`'s hostname as
-the expected Turnstile hostname (so use `SUPABASE_URL=http://localhost:54321`
-locally or set `TURNSTILE_EXPECTED_HOSTNAME` explicitly).
+| `SITE_URL` | Production site origin. Its hostname is the expected Turnstile hostname unless `TURNSTILE_EXPECTED_HOSTNAME` is set. |
 | `WEBHOOK_SECRET` | Existing `notify-inquiry` webhook header secret (must match the Database Webhook header). |
 | `RESEND_API_KEY` | Existing Resend API key for inquiry notifications. |
 | `NOTIFY_FROM` | Existing verified Resend sender. |
@@ -110,8 +113,8 @@ Dashboard steps:
    the site key in Vercel as `VITE_TURNSTILE_SITE_KEY`; put the secret key in
    Supabase as `TURNSTILE_SECRET_KEY`. Never use Cloudflare test keys in
    production. The Edge Function verifies a single returned hostname matching
-   `SITE_URL` (or `TURNSTILE_EXPECTED_HOSTNAME`), so redirect alternate hosts
-   such as `www` to that canonical hostname; otherwise verification fails
+   `SITE_URL` (or `TURNSTILE_EXPECTED_HOSTNAME` if set), so redirect alternate
+   hosts such as `www` to that canonical hostname; otherwise verification fails
    closed.
 2. **Disable public signups:** Supabase Dashboard → Authentication → Sign In /
    Providers → User Signups (or Authentication → Settings) → turn **Allow new
@@ -131,8 +134,10 @@ Local-only Turnstile test keys (never production):
 - Secret key always passing: `1x0000000000000000000000000000000AA`
 - Secret key always failing: `2x0000000000000000000000000000000AA`
 
-The Edge Function treats the Cloudflare test secrets as hostname `example.com`
-so local verification works with `SITE_URL=http://localhost:5173`. Vitest
+Test secrets are refused unless `ALLOW_TURNSTILE_TEST_KEYS=true` is set.
+**Never** set `ALLOW_TURNSTILE_TEST_KEYS=true` on `matea-dev`; it is for
+local development only. Additionally, ensure no test Turnstile secret keys
+appear in the Supabase secrets list for the production project. For local runs with test keys, set `TURNSTILE_EXPECTED_HOSTNAME=example.com` and `ALLOW_TURNSTILE_TEST_KEYS=true`. Vitest
 provides these test values itself, so `npm test` does not depend on `.env`.
 
 ## 2. Apply the active migrations (before merging to main)
@@ -162,9 +167,7 @@ Smoke checks:
 - Active admin can still sign in and open the admin dashboard.
 - Inactive agent (if one exists) sees **No access**; they cannot read/write
   properties, images, inquiries or storage, and cannot reactivate themselves.
-- Public logged-out pages still load. While the old frontend is still live,
-  signed-in admins may see empty public listings until Step 4 deploys the new
-  frontend, so proceed promptly to Steps 3 and 4.
+- Public listing pages are not live yet; they launch at Step 4.
 - In Dashboard → SQL Editor (read-only check):
   ```sql
   select
@@ -211,11 +214,21 @@ Smoke checks:
    Missing/invalid Turnstile verification, a non-200 siteverify response, a
    timeout, or a hostname mismatch all fail closed with this response. Check
    Edge Functions → `submit-inquiry` logs: no secrets or raw IPs are logged.
-5. IP-hash stability: send requests to the Edge Function with fake, changing
-   `x-real-ip` and `x-forwarded-for` headers (e.g. `8.8.8.8` vs
-   `1.2.3.4`) while keeping `cf-connecting-ip` fixed to the same value.
-   Confirm the stored `ip_hash` stays the same across requests (proof that the
-   stored hash derives only from `cf-connecting-ip`).
+5. IP-hash stability (after frontend deploy): send requests to the Edge Function
+   with a fresh, unused Turnstile token. Block the request in browser devtools,
+   then copy as cURL. Send fake `x-real-ip`, `x-forwarded-for` and
+   `cf-connecting-ip` headers (e.g. `8.8.8.8` vs `1.2.3.4`) while confirming
+   that a fake value **cannot** create a new hash bucket — the stored `ip_hash`
+   must stay the same across requests with the same `cf-connecting-ip`,
+   proof that the stored hash derives only from `cf-connecting-ip` and the
+   `INQUIRY_IP_HASH_SALT`. This check must happen after the frontend is deployed
+   so a real Turnstile token is available.
+
+## Pre-launch check (before merging to main)
+
+- Listings and photos are real, with no test data.
+- The privacy page is correct and up to date.
+- No test inquiries remain in Admin → Inquiries.
 
 ## 4. Merge to main and deploy the frontend
 
@@ -392,19 +405,18 @@ public) and B (public policies), then revert the Vercel deployment.
    `to anon, authenticated` with their previous predicates. Leave signups
    disabled unless intentionally reopening registration.
 4. **Frontend:** promote/roll back to the previous Vercel deployment.
-5. **F1 + Edge Function:** delete the unused function if desired:
-   `npx supabase functions delete submit-inquiry --remote=fkhkhwylxjboshxztvrx --yes`.
-   To remove F1 completely, run its rollback SQL:
+5. **F1 + Edge Function** (only after the frontend is rolled back):
+   delete the function with
+   `npx supabase functions delete submit-inquiry --remote=fkhkhwylxjboshxztvrx --yes`,
+   then run:
    ```sql
    drop function if exists public.consume_inquiry_rate_limit(text, integer, integer);
    drop table if exists public.inquiry_rate_limits;
-   drop function if exists public.submit_inquiry(uuid, uuid, text, text, text, text);
    ```
-   Then re-run only the `submit_inquiry` function and grant statements from
-   `supabase/migrations/20261219000006_submit_inquiry.sql` (skip the already
-   existing `create index` statements) to restore the previous definition with
-   separate `MI011`/`MI012`. The old frontend also needs the old
-   `mapInquiryError` messages then.
+   Keep `submit_inquiry`; never drop it. To restore separate `MI011`/`MI012`
+   errors, re-run only its function and grant statements from
+   `supabase/migrations/20261219000006_submit_inquiry.sql`, using
+   `create or replace function`.
 6. **C1:** drop the signed-read policy:
    ```sql
    drop policy if exists property_images_storage_public_read on storage.objects;
@@ -430,8 +442,8 @@ public) and B (public policies), then revert the Vercel deployment.
 - **B:** public pages always use the sessionless anon client. Signed-in admins
   still browse public pages and can read own admin data. Non-owner
   authenticated users no longer see public listings, coordinates, images, or
-  agents. Because B is applied before the merge, signed-in admins on the old
-  frontend may see empty public pages during the short pre-merge window; after
+  agents. Because B is applied before the merge, signed-in admins may see
+  empty public pages during the short pre-merge window; after
   the new frontend deploys, reload any previously cached old bundle.
 - **C:** Step 2 (C1) causes no visible change while the bucket stays public.
   After Step 4 the app requests signed URLs; after Step 6 (C2) unsigned public
@@ -453,7 +465,7 @@ public) and B (public policies), then revert the Vercel deployment.
   closed with a friendly verification error—no inquiry row is created and no
   notification fires. Admin inbox and email notifications are unchanged because
   `submit_inquiry` still inserts the row that triggers the existing webhook.
-  After Step 7 (F2), old cached bundles that call `submit_inquiry` directly get
+  After Step 7 (F2), cached bundles that call `submit_inquiry` directly get
   a generic failure until reloaded; the new bundle works. Rate limiting is
   10 submissions per 10 minutes per salted IP hash (plus existing per-email/
   phone and per-agent limits); only hashes are stored and rows older than one
