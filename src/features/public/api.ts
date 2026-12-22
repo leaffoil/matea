@@ -14,7 +14,7 @@ import {
   toNonNegativeNumber,
   type PublicPropertyFilters,
 } from './filters'
-import { mapInquiryError } from './errors'
+import { INQUIRY_GENERIC_ERROR, mapInquiryError } from './errors'
 
 type ActivePropertyRow = Database['public']['Views']['active_properties']['Row']
 type AgentContactRow = Database['public']['Views']['agent_contacts']['Row']
@@ -60,6 +60,7 @@ export type InquiryInput = {
   email?: string | null
   phone?: string | null
   message: string
+  turnstileToken: string
 }
 
 const AGENT_CONTACT_COLUMNS = 'id,full_name,phone,email,whatsapp,messenger_username,photo_path'
@@ -215,17 +216,45 @@ export async function fetchPublicPropertyBySlug(
   return { ...property, images, agent }
 }
 
+async function functionErrorCode(error: unknown): Promise<unknown> {
+  if (typeof error !== 'object' || error === null) return undefined
+  const direct = (error as { code?: unknown }).code
+  if (typeof direct === 'string') return direct
+
+  const context = (error as { context?: unknown }).context
+  if (context && typeof context === 'object' && 'json' in context) {
+    try {
+      const response = context as Response
+      const body = await (typeof response.clone === 'function' ? response.clone() : response).json()
+      if (body && typeof body === 'object' && 'code' in body) {
+        return (body as { code?: unknown }).code
+      }
+    } catch {
+      return undefined
+    }
+  }
+  return undefined
+}
+
 export async function submitInquiry(input: InquiryInput): Promise<string> {
-  const { data, error } = await publicSupabase.rpc('submit_inquiry', {
-    p_agent_id: input.agentId,
-    p_property_id: input.propertyId,
-    p_name: input.name,
-    p_email: input.email ?? '',
-    p_phone: input.phone ?? '',
-    p_message: input.message,
+  const { data, error } = await publicSupabase.functions.invoke<{ id?: unknown }>('submit-inquiry', {
+    body: {
+      agentId: input.agentId,
+      propertyId: input.propertyId,
+      name: input.name,
+      email: input.email ?? '',
+      phone: input.phone ?? '',
+      message: input.message,
+      turnstileToken: input.turnstileToken,
+    },
   })
-  if (error) throw new Error(mapInquiryError(error))
-  return data
+  if (error) {
+    const code = await functionErrorCode(error)
+    throw new Error(mapInquiryError({ code }))
+  }
+  const id = data?.id
+  if (typeof id !== 'string' || !id) throw new Error(INQUIRY_GENERIC_ERROR)
+  return id
 }
 
 export async function fetchPublicCities(): Promise<string[]> {

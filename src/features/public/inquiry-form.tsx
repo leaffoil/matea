@@ -9,6 +9,7 @@ import {
   type InquiryFormInput,
   type InquiryFormValues,
 } from './inquiry'
+import { TurnstileWidget } from './turnstile'
 
 const inputClass =
   'mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
@@ -44,6 +45,14 @@ export function InquiryForm({ propertyId, agentId, title }: InquiryFormProps) {
   const [pending, setPending] = useState(false)
   const [success, setSuccess] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null)
+  const [turnstileKey, setTurnstileKey] = useState(0)
+  const [turnstileError, setTurnstileError] = useState<string | null>(null)
+
+  const resetTurnstile = () => {
+    setTurnstileToken(null)
+    setTurnstileKey((key) => key + 1)
+  }
 
   const onSubmit = handleSubmit(async (values) => {
     if (pending) return
@@ -59,6 +68,11 @@ export function InquiryForm({ propertyId, agentId, title }: InquiryFormProps) {
         return
       }
 
+      if (!turnstileToken) {
+        setFormError('Please complete the verification check before sending.')
+        return
+      }
+
       await submit.mutateAsync({
         agentId,
         propertyId,
@@ -66,11 +80,14 @@ export function InquiryForm({ propertyId, agentId, title }: InquiryFormProps) {
         email: values.email || null,
         phone: values.phone || null,
         message: values.message,
+        turnstileToken,
       })
       setSuccess(true)
       reset(defaults)
+      resetTurnstile()
     } catch (error) {
       setFormError(friendlyInquiryError(error))
+      resetTurnstile()
     } finally {
       setPending(false)
     }
@@ -182,6 +199,27 @@ export function InquiryForm({ propertyId, agentId, title }: InquiryFormProps) {
             </p>
           ) : null}
         </div>
+
+        <TurnstileWidget
+          onVerify={(token) => {
+            setTurnstileToken(token)
+            setTurnstileError(null)
+          }}
+          onExpire={() => setTurnstileToken(null)}
+          onError={() => {
+            setTurnstileToken(null)
+            setTurnstileError(
+              "We couldn't load the verification check. Refresh the page and try again.",
+            )
+          }}
+          resetKey={turnstileKey}
+        />
+
+        {turnstileError ? (
+          <p role="alert" className={errorClass}>
+            {turnstileError}
+          </p>
+        ) : null}
 
         {formError ? (
           <p

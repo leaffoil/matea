@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   rpc: vi.fn(),
+  invoke: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase', () => {
   const client = {
     from: mocks.from,
     rpc: mocks.rpc,
+    functions: { invoke: mocks.invoke },
     storage: {
       from: () => ({
         createSignedUrl: async (path: string) => ({
@@ -94,6 +96,7 @@ function opArgs(query: MockQuery, method: string): unknown[] | undefined {
 beforeEach(() => {
   mocks.from.mockReset()
   mocks.rpc.mockReset()
+  mocks.invoke.mockReset()
 })
 
 describe('fetchPublicProperties pagination', () => {
@@ -361,8 +364,8 @@ describe('fetchPublicPropertyBySlug', () => {
 })
 
 describe('submitInquiry', () => {
-  it('calls the RPC without a status field', async () => {
-    mocks.rpc.mockResolvedValue({ data: 'inquiry-1', error: null })
+  it('calls the submit-inquiry function with the Turnstile token and no status field', async () => {
+    mocks.invoke.mockResolvedValue({ data: { id: 'inquiry-1' }, error: null })
 
     const id = await submitInquiry({
       agentId: 'a1',
@@ -371,30 +374,74 @@ describe('submitInquiry', () => {
       email: 'jane@example.test',
       phone: null,
       message: 'Hello',
+      turnstileToken: 'turnstile-token',
     })
 
     expect(id).toBe('inquiry-1')
-    const [fn, args] = mocks.rpc.mock.calls[0] as [string, Record<string, unknown>]
-    expect(fn).toBe('submit_inquiry')
-    expect(args).not.toHaveProperty('status')
-    expect(args).toEqual({
-      p_agent_id: 'a1',
-      p_property_id: 'p1',
-      p_name: 'Jane',
-      p_email: 'jane@example.test',
-      p_phone: '',
-      p_message: 'Hello',
+    const [fn, options] = mocks.invoke.mock.calls[0] as [
+      string,
+      { body: Record<string, unknown> },
+    ]
+    expect(fn).toBe('submit-inquiry')
+    expect(options.body).not.toHaveProperty('status')
+    expect(options.body).toEqual({
+      agentId: 'a1',
+      propertyId: 'p1',
+      name: 'Jane',
+      email: 'jane@example.test',
+      phone: '',
+      message: 'Hello',
+      turnstileToken: 'turnstile-token',
     })
   })
 
-  it('throws a friendly message for a known RPC error code', async () => {
-    mocks.rpc.mockResolvedValue({
+  it('throws a friendly message for a known function error code', async () => {
+    mocks.invoke.mockResolvedValue({
       data: null,
-      error: { code: 'MI004', message: 'Email format is invalid.' },
+      error: {
+        context: new Response(JSON.stringify({ code: 'MI004' }), { status: 400 }),
+      },
     })
 
     await expect(
-      submitInquiry({ agentId: 'a1', propertyId: 'p1', name: 'Jane', message: 'Hi' }),
+      submitInquiry({
+        agentId: 'a1',
+        propertyId: 'p1',
+        name: 'Jane',
+        message: 'Hi',
+        turnstileToken: 'turnstile-token',
+      }),
     ).rejects.toThrow('Please enter a valid email address.')
+  })
+
+  it('surfaces a friendly verification failure', async () => {
+    mocks.invoke.mockResolvedValue({
+      data: null,
+      error: { code: 'TURNSTILE_FAILED' },
+    })
+
+    await expect(
+      submitInquiry({
+        agentId: 'a1',
+        propertyId: 'p1',
+        name: 'Jane',
+        message: 'Hi',
+        turnstileToken: 'bad-token',
+      }),
+    ).rejects.toThrow("We couldn't verify you're human. Please try again.")
+  })
+
+  it('throws the generic message when the function returns unexpected data', async () => {
+    mocks.invoke.mockResolvedValue({ data: {}, error: null })
+
+    await expect(
+      submitInquiry({
+        agentId: 'a1',
+        propertyId: 'p1',
+        name: 'Jane',
+        message: 'Hi',
+        turnstileToken: 'turnstile-token',
+      }),
+    ).rejects.toThrow("Couldn't send your inquiry. Please try again.")
   })
 })

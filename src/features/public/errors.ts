@@ -13,9 +13,9 @@ export const INQUIRY_ERROR_MESSAGES: Record<string, string> = {
   MI008: 'This listing is no longer available.',
   MI009: 'This listing is missing its agent. Please try again later.',
   MI010: 'This listing is no longer available.',
-  MI011: 'You already sent an inquiry recently. Please try again in a few minutes.',
-  MI012: 'You already sent an inquiry recently. Please try again in a few minutes.',
+  MI011: 'Too many inquiries sent recently. Please try again in a few minutes.',
   MI013: 'This agent is receiving a lot of inquiries right now. Please try again later.',
+  TURNSTILE_FAILED: "We couldn't verify you're human. Please try again.",
 }
 
 export function mapInquiryError(error: unknown): string {

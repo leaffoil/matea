@@ -8,6 +8,25 @@ vi.mock('@/features/properties/media/api', () => ({
   getOwnerImageUrl: async (path: string) => `https://cdn.test/owner/${path}`,
 }))
 
+vi.mock('./turnstile', async () => {
+  const React = await import('react')
+  return {
+    TurnstileWidget: ({
+      onVerify,
+      resetKey = 0,
+    }: {
+      onVerify: (token: string) => void
+      resetKey?: number
+    }) => {
+      React.useEffect(() => {
+        onVerify('test-turnstile-token')
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [resetKey])
+      return React.createElement('div', { 'data-testid': 'turnstile' })
+    },
+  }
+})
+
 vi.mock('./api', () => ({
   usePublicProperty: vi.fn(),
   useSubmitInquiry: vi.fn(),
@@ -364,12 +383,13 @@ describe('PublicPropertyPage', () => {
       email: 'jane@example.com',
       phone: null,
       message: "Hi, I'm interested in Test Listing.",
+      turnstileToken: 'test-turnstile-token',
     })
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('')
     expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('')
   })
 
-  it.each(['MI011', 'MI012', 'MI013'] as const)(
+  it.each(['MI011', 'MI013', 'TURNSTILE_FAILED'] as const)(
     'shows the friendly %s throttle message on rejection',
     async (code) => {
       mutateAsync.mockRejectedValue(new Error(INQUIRY_ERROR_MESSAGES[code]))

@@ -26,6 +26,17 @@ export function PrivacyNotice(): ReactNode {
       </section>
 
       <section className="space-y-2">
+        <h2 className="text-xl font-medium text-slate-900">Security and abuse prevention</h2>
+        <p>
+          Cloudflare Turnstile processes technical information about your browser to run its
+          verification challenge, subject to Cloudflare's privacy policy. The inquiry endpoint
+          also uses your IP address temporarily to enforce rate limits. The IP address is hashed
+          with a server-side salt before being stored, and the hash is deleted after it is no
+          longer needed for rate limiting.
+        </p>
+      </section>
+
+      <section className="space-y-2">
         <h2 className="text-xl font-medium text-slate-900">How we use your information</h2>
         <p>
           Your details are stored in our database and are accessible to the listing agent for the

@@ -471,6 +471,11 @@
   "functions": {
     "notify-inquiry": {
       "verify_jwt": false
+    },
+    // The public inquiry form calls this without a Supabase user session;
+    // Turnstile and service-role rate limiting protect it inside the function.
+    "submit-inquiry": {
+      "verify_jwt": false
     }
   },
 

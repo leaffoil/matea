@@ -19,12 +19,13 @@ npm run dev
 
 ## Environment variables
 
-| Variable                 | Description                                     |
-| ------------------------ | ----------------------------------------------- |
-| `VITE_SUPABASE_URL`      | Supabase project URL (Project Settings → API).  |
-| `VITE_SUPABASE_ANON_KEY` | Supabase anon/public key. Safe for the browser. |
+| Variable                  | Description                                              |
+| ------------------------- | -------------------------------------------------------- |
+| `VITE_SUPABASE_URL`       | Supabase project URL (Project Settings → API).           |
+| `VITE_SUPABASE_ANON_KEY`  | Supabase anon/public key. Safe for the browser.          |
+| `VITE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile site key for the public inquiry form. |
 
-The app throws a clear error at startup if either variable is missing.
+The app throws a clear error at startup if the Supabase variables are missing.
 
 Never commit `.env` files or the Supabase `service_role` key. This repository is public, and anything prefixed with `VITE_` is shipped to the browser.
 
@@ -56,4 +57,4 @@ supabase/       # Supabase CLI config and migrations
 
 ## Deployment
 
-Deployed on Vercel. `vercel.json` rewrites all routes to `index.html` so deep links work on refresh. Configure the two env vars in the Vercel project settings; they are not committed.
+Deployed on Vercel. `vercel.json` rewrites all routes to `index.html` so deep links work on refresh. Configure the three env vars in the Vercel project settings; they are not committed.

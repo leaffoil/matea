@@ -15,7 +15,7 @@
 begin;
 
 create schema rls_check;
-grant usage on schema rls_check to anon, authenticated;
+grant usage on schema rls_check to anon, authenticated, service_role;
 
 create function rls_check.expect(condition boolean, message text)
 returns void
@@ -1799,6 +1799,38 @@ from generate_series(1, 30) as g;
 
 set local role anon;
 
+select rls_check.expect_denied(
+  $$select public.submit_inquiry(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      null,
+      'RPC Direct Anon',
+      'rpc-direct-anon@example.test',
+      null,
+      'RPC direct anon message'
+    )$$,
+  'anon cannot execute submit_inquiry directly after F2'
+);
+
+select rls_check.expect_error(
+  'select 1 from public.inquiries limit 1',
+  'anon still cannot SELECT inquiries after RPC migration'
+);
+
+select rls_check.expect_denied(
+  $$insert into public.inquiries
+      (property_id, agent_id, name, email, message, status)
+    values
+      ('a0000000-0000-0000-0000-000000000001',
+       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+       'Fake Direct Buyer', 'rls-check-direct-buyer@example.test',
+       'Fake direct inquiry', 'new')$$,
+  'anon still cannot INSERT inquiries directly after RPC migration'
+);
+
+reset role;
+
+set local role service_role;
+
 select rls_check.expect(
   public.submit_inquiry(
     'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
@@ -1808,7 +1840,7 @@ select rls_check.expect(
     '09000000001',
     'RPC valid inquiry with property'
   ) is not null,
-  'anon can submit an inquiry with an active property'
+  'service_role can submit an inquiry with an active property'
 );
 
 select rls_check.expect(
@@ -1820,7 +1852,7 @@ select rls_check.expect(
     null,
     'RPC valid inquiry without property'
   ) is not null,
-  'anon can submit an inquiry without a property'
+  'service_role can submit an inquiry without a property'
 );
 
 select rls_check.expect_error_code(
@@ -1923,7 +1955,7 @@ select rls_check.expect_error_code(
       '09000000001',
       'RPC duplicate phone message'
     )$$,
-  'MI012',
+  'MI011',
   'submit_inquiry rejects a duplicate phone within 10 minutes'
 );
 
@@ -1938,22 +1970,6 @@ select rls_check.expect_error_code(
     )$$,
   'MI013',
   'submit_inquiry rejects an agent over the hourly inquiry cap'
-);
-
-select rls_check.expect_error(
-  'select 1 from public.inquiries limit 1',
-  'anon still cannot SELECT inquiries after RPC migration'
-);
-
-select rls_check.expect_denied(
-  $$insert into public.inquiries
-      (property_id, agent_id, name, email, message, status)
-    values
-      ('a0000000-0000-0000-0000-000000000001',
-       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-       'Fake Direct Buyer', 'rls-check-direct-buyer@example.test',
-       'Fake direct inquiry', 'new')$$,
-  'anon still cannot INSERT inquiries directly after RPC migration'
 );
 
 reset role;
@@ -1994,5 +2010,102 @@ select rls_check.expect_affected(
 );
 
 reset role;
+
+-- 22. Inquiry rate-limit table and function --------------------------------
+
+select rls_check.expect(
+  (select relrowsecurity from pg_class
+    where oid = 'public.inquiry_rate_limits'::regclass),
+  'inquiry_rate_limits has RLS enabled'
+);
+
+select rls_check.expect(
+  not exists(
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'inquiry_rate_limits'
+  ),
+  'inquiry_rate_limits has no RLS policies'
+);
+
+set local role anon;
+
+select rls_check.expect_denied(
+  'select count(*) from public.inquiry_rate_limits',
+  'anon cannot read inquiry_rate_limits'
+);
+
+select rls_check.expect_denied(
+  $$select public.consume_inquiry_rate_limit(repeat('a', 64), 2, 600)$$,
+  'anon cannot call consume_inquiry_rate_limit'
+);
+
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims =
+  '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+select rls_check.expect_denied(
+  'select count(*) from public.inquiry_rate_limits',
+  'authenticated cannot read inquiry_rate_limits'
+);
+
+select rls_check.expect_denied(
+  $$select public.consume_inquiry_rate_limit(repeat('a', 64), 2, 600)$$,
+  'authenticated cannot call consume_inquiry_rate_limit'
+);
+
+reset role;
+
+insert into public.inquiry_rate_limits (ip_hash, window_start, request_count, updated_at)
+values (repeat('b', 64), now() - interval '2 days', 1, now() - interval '2 days');
+
+set local role service_role;
+
+select rls_check.expect(
+  public.consume_inquiry_rate_limit(repeat('a', 64), 2, 600),
+  'service_role first rate-limit request is allowed'
+);
+
+select rls_check.expect(
+  public.consume_inquiry_rate_limit(repeat('a', 64), 2, 600),
+  'service_role second rate-limit request is allowed'
+);
+
+select rls_check.expect(
+  not public.consume_inquiry_rate_limit(repeat('a', 64), 2, 600),
+  'service_role third rate-limit request is blocked'
+);
+
+select rls_check.expect_denied(
+  'select count(*) from public.inquiry_rate_limits',
+  'service_role cannot read inquiry_rate_limits directly'
+);
+
+reset role;
+
+select rls_check.expect(
+  (select count(*) from public.inquiry_rate_limits
+    where ip_hash = repeat('b', 64)) = 0,
+  'consume_inquiry_rate_limit purges rows older than one day'
+);
+
+select rls_check.expect(
+  has_function_privilege(
+    'service_role',
+    'public.submit_inquiry(uuid, uuid, text, text, text, text)',
+    'execute'
+  ),
+  'service_role can execute submit_inquiry'
+);
+
+select rls_check.expect(
+  not has_function_privilege(
+    'anon',
+    'public.submit_inquiry(uuid, uuid, text, text, text, text)',
+    'execute'
+  ),
+  'anon cannot execute submit_inquiry directly'
+);
 
 rollback;
