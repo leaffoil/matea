@@ -11,7 +11,10 @@ vi.mock('@/lib/supabase', () => {
     rpc: mocks.rpc,
     storage: {
       from: () => ({
-        getPublicUrl: (path: string) => ({ data: { publicUrl: `https://cdn.test/${path}` } }),
+        createSignedUrl: async (path: string) => ({
+          data: { signedUrl: `https://cdn.test/${path}` },
+          error: null,
+        }),
       }),
     },
   }

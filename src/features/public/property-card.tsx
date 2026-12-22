@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import type { PublicPropertyListResult } from './api'
-import { isNewListing, listingPrice, publicImageUrl } from './helpers'
+import { useSignedImageUrl } from '@/features/properties/media/use-signed-image'
+import { isNewListing, listingPrice } from './helpers'
 import { conditionLabel } from './labels'
 
 export type PublicPropertyListItem = PublicPropertyListResult['items'][number]
@@ -27,7 +28,7 @@ export function PropertyCard({ property }: { property: PublicPropertyListItem })
   const condition = conditionLabel(property.property_condition)
   const isNew = isNewListing(property.published_at)
   const slug = property.slug ?? property.id ?? ''
-  const cover = property.cover_image_path ? publicImageUrl(property.cover_image_path) : null
+  const cover = useSignedImageUrl(property.cover_image_path, 'public')
 
   return (
     <Link
@@ -43,6 +44,8 @@ export function PropertyCard({ property }: { property: PublicPropertyListItem })
             loading="lazy"
             className="aspect-[4/3] w-full object-cover"
           />
+        ) : property.cover_image_path ? (
+          <div className="aspect-[4/3] w-full animate-pulse bg-slate-200" aria-hidden="true" />
         ) : (
           <div className="flex aspect-[4/3] w-full items-center justify-center bg-slate-100 text-sm text-slate-500">
             No photo available

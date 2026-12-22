@@ -812,14 +812,61 @@ select rls_check.expect(
   'owner cannot SELECT another agent storage folder'
 );
 
+reset role;
+
+-- Temporary active listing owned by the inactive agent, plus its object, to
+-- prove the public-read policy requires an active agent as well as an active
+-- listing.
+insert into public.properties
+  (id, agent_id, slug, title, listing_type, property_type, status, price, city, area_name)
+values
+  ('d0000000-0000-0000-0000-000000000003',
+   'cccccccc-cccc-cccc-cccc-cccccccccccc', 'rls-check-inactive-active',
+   'Fake Inactive Active', 'sale', 'house_and_lot', 'active', 1000000, 'Fake City', 'Fake Area');
+insert into storage.objects (bucket_id, name) values
+  ('property-images',
+   'cccccccc-cccc-cccc-cccc-cccccccccccc/d0000000-0000-0000-0000-000000000003/66666666-6666-6666-6666-666666666666.webp'),
+  ('property-images',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/55555555-5555-5555-5555-555555555555.webp');
+
 set local role anon;
 
 select rls_check.expect(
-  (select count(*) from storage.objects where bucket_id = 'property-images') = 0,
-  'anon sees zero storage objects'
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/99999999-9999-9999-9999-999999999999.webp') = 1,
+  'anon can read the active listing object of an active agent'
+);
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name like 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/%') = 0,
+  'anon cannot read storage objects of a non-active listing'
+);
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name like 'cccccccc-cccc-cccc-cccc-cccccccccccc/%') = 0,
+  'anon cannot read storage objects of an inactive agent'
+);
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name like 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/%') = 0,
+  'anon cannot read storage objects of a non-active listing'
+);
+
+select rls_check.expect(
+  (select count(*) from storage.objects where bucket_id = 'property-images') = 1,
+  'anon sees only the active listing object'
 );
 
 reset role;
+
+delete from public.properties where id = 'd0000000-0000-0000-0000-000000000003';
 
 -- Direct DELETEs against storage.objects are blocked by Supabase. Real delete
 -- behavior is verified through the Storage API in docs/phase-3b-testing.md
@@ -875,13 +922,39 @@ select rls_check.expect(
 );
 
 select rls_check.expect(
+  exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'property_images_storage_public_read'
+      and cmd = 'SELECT'
+      and roles = array['anon']::name[]
+      and qual like '%property-images%'
+      and qual like '%properties%'
+      and qual like '%agents%'
+  ),
+  'property_images_storage_public_read exists for anon with listing and agent checks'
+);
+
+select rls_check.expect(
   not exists(
     select 1 from pg_policies
     where schemaname = 'storage'
       and tablename = 'objects'
-      and roles && array['anon'::name, 'public'::name]
+      and roles && array['public']::name[]
   ),
-  'no storage.objects policy grants anon or public'
+  'no storage.objects policy grants public'
+);
+
+select rls_check.expect(
+  not exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and roles && array['anon']::name[]
+      and policyname <> 'property_images_storage_public_read'
+  ),
+  'property_images_storage_public_read is the only anon storage policy'
 );
 
 -- 16. Reorder RPC -------------------------------------------------------------

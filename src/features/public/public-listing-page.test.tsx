@@ -4,7 +4,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/features/properties/media/api', () => ({
-  getPublicImageUrl: (path: string) => `https://cdn.test/${path}`,
+  getPublicImageUrl: async (path: string) => `https://cdn.test/${path}`,
+  getOwnerImageUrl: async (path: string) => `https://cdn.test/owner/${path}`,
 }))
 
 vi.mock('./api', () => ({
@@ -118,7 +119,7 @@ afterEach(() => {
 })
 
 describe('PublicListingPage', () => {
-  it('renders property cards with prices, badges and links from mocked data', () => {
+  it('renders property cards with prices, badges and links from mocked data', async () => {
     const recent = new Date().toISOString()
     setPropertiesResult({
       data: makeResult([
@@ -170,7 +171,7 @@ describe('PublicListingPage', () => {
     expect(within(rentalLink!).getByText('Resale')).toBeTruthy()
     expect(within(rentalLink!).getByText('No photo available')).toBeTruthy()
 
-    const image = screen.getByAltText('Makati Condo cover photo')
+    const image = await screen.findByAltText('Makati Condo cover photo')
     expect(image.getAttribute('src')).toBe('https://cdn.test/p1/cover.webp')
     expect(image.getAttribute('loading')).toBe('lazy')
     expect(document.title).toBe('Properties | Matea')

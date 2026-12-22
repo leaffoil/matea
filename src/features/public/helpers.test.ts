@@ -1,14 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/lib/supabase', () => ({
-  supabase: {
-    storage: {
-      from: () => ({
-        getPublicUrl: (path: string) => ({ data: { publicUrl: `https://cdn.test/${path}` } }),
+vi.mock('@/lib/supabase', () => {
+  const storage = {
+    from: () => ({
+      createSignedUrl: async (path: string) => ({
+        data: { signedUrl: `https://cdn.test/${path}` },
+        error: null,
       }),
-    },
-  },
-}))
+    }),
+  }
+  return { supabase: { storage }, publicSupabase: { storage } }
+})
 
 import { isNewListing, publicImageUrl } from './helpers'
 
@@ -37,7 +39,9 @@ describe('isNewListing', () => {
 })
 
 describe('publicImageUrl', () => {
-  it('reuses the property-images bucket public URL', () => {
-    expect(publicImageUrl('a/p/cover.webp')).toBe('https://cdn.test/a/p/cover.webp')
+  it('returns a signed URL for the property-images bucket', async () => {
+    await expect(publicImageUrl('a/p/cover.webp')).resolves.toBe(
+      'https://cdn.test/a/p/cover.webp',
+    )
   })
 })

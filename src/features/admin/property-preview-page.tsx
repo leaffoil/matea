@@ -3,7 +3,8 @@ import { useAuth } from '@/features/auth/auth-context'
 import { useCurrentAgent } from '@/features/auth/use-current-agent'
 import { amenityLabel, type AmenityKey } from '@/features/properties/amenities'
 import { canPreviewProperty, useProperty } from '@/features/properties/api'
-import { getPublicImageUrl, useImages } from '@/features/properties/media/api'
+import { useImages } from '@/features/properties/media/api'
+import { useSignedImageUrls } from '@/features/properties/media/use-signed-image'
 import { formatPrice } from '@/features/properties/utils/format'
 import { AdminLayout } from './admin-layout'
 import { PropertyNotFound } from './property-not-found'
@@ -21,6 +22,10 @@ export function PropertyPreviewPage() {
   const property = useProperty(agent && id ? id : undefined)
   const isOwner = canPreviewProperty(property.data, agent?.id)
   const imagesQuery = useImages(isOwner ? property.data?.id : undefined)
+  const imageUrls = useSignedImageUrls(
+    (imagesQuery.data ?? []).map((image) => image.storage_path),
+    'owner',
+  )
 
   if (loading || (session && agentQuery.isPending)) {
     return (
@@ -127,15 +132,23 @@ export function PropertyPreviewPage() {
             <p className="text-sm text-slate-600">No photos yet.</p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {images.map((image) => (
-                <img
-                  key={image.id}
-                  src={getPublicImageUrl(image.storage_path)}
-                  alt={image.alt_text ?? 'Property photo'}
-                  loading="lazy"
-                  className="h-48 w-full rounded-md object-cover"
-                />
-              ))}
+              {images.map((image) =>
+                imageUrls[image.storage_path] ? (
+                  <img
+                    key={image.id}
+                    src={imageUrls[image.storage_path]}
+                    alt={image.alt_text ?? 'Property photo'}
+                    loading="lazy"
+                    className="h-48 w-full rounded-md object-cover"
+                  />
+                ) : (
+                  <div
+                    key={image.id}
+                    className="h-48 w-full animate-pulse rounded-md bg-slate-200"
+                    aria-hidden="true"
+                  />
+                ),
+              )}
             </div>
           )}
         </section>

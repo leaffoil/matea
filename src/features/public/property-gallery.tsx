@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { PublicPropertyImage } from './api'
-import { publicImageUrl } from './helpers'
+import { useSignedImageUrls } from '@/features/properties/media/use-signed-image'
 
 type PropertyGalleryProps = {
   images: PublicPropertyImage[]
@@ -16,6 +16,10 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
 
   const ordered = [...images].sort(
     (a, b) => Number(b.is_cover) - Number(a.is_cover) || a.sort_order - b.sort_order,
+  )
+  const urls = useSignedImageUrls(
+    ordered.map((image) => image.storage_path),
+    'public',
   )
 
   if (ordered.length === 0) {
@@ -54,14 +58,18 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
       className="space-y-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
     >
       <div className="relative overflow-hidden rounded-lg bg-slate-100">
-        <img
-          src={publicImageUrl(active.storage_path)}
-          alt={alt}
-          width={1200}
-          height={900}
-          loading={activeIndex === 0 ? 'eager' : 'lazy'}
-          className="aspect-[4/3] w-full object-cover"
-        />
+        {urls[active.storage_path] ? (
+          <img
+            src={urls[active.storage_path]}
+            alt={alt}
+            width={1200}
+            height={900}
+            loading={activeIndex === 0 ? 'eager' : 'lazy'}
+            className="aspect-[4/3] w-full object-cover"
+          />
+        ) : (
+          <div className="aspect-[4/3] w-full animate-pulse bg-slate-200" aria-hidden="true" />
+        )}
 
         {ordered.length > 1 ? (
           <>
@@ -98,14 +106,18 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
                 imageIndex === activeIndex ? 'border-slate-900' : 'border-transparent'
               }`}
             >
-              <img
-                src={publicImageUrl(image.storage_path)}
-                alt={imageAlt(image, title)}
-                width={160}
-                height={120}
-                loading="lazy"
-                className="h-16 w-24 object-cover"
-              />
+              {urls[image.storage_path] ? (
+                <img
+                  src={urls[image.storage_path]}
+                  alt={imageAlt(image, title)}
+                  width={160}
+                  height={120}
+                  loading="lazy"
+                  className="h-16 w-24 object-cover"
+                />
+              ) : (
+                <div className="h-16 w-24 bg-slate-200" aria-hidden="true" />
+              )}
             </button>
           ))}
         </div>

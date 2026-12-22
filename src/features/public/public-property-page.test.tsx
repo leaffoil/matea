@@ -4,7 +4,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/features/properties/media/api', () => ({
-  getPublicImageUrl: (path: string) => `https://cdn.test/${path}`,
+  getPublicImageUrl: async (path: string) => `https://cdn.test/${path}`,
+  getOwnerImageUrl: async (path: string) => `https://cdn.test/owner/${path}`,
 }))
 
 vi.mock('./api', () => ({
@@ -143,7 +144,7 @@ describe('PublicPropertyPage', () => {
     expect(document.title).toBe('Listing not available | Matea')
   })
 
-  it('renders the listing, gallery, specs, description, amenities, video and agent', () => {
+  it('renders the listing, gallery, specs, description, amenities, video and agent', async () => {
     renderPage()
 
     expect(screen.getByRole('heading', { name: 'Test Listing' })).toBeTruthy()
@@ -183,7 +184,7 @@ describe('PublicPropertyPage', () => {
       'mailto:agent@example.com',
     )
 
-    const image = screen.getByAltText('Test Listing')
+    const image = await screen.findByAltText('Test Listing')
     expect(image.getAttribute('src')).toBe('https://cdn.test/p1/cover.webp')
     expect(image.getAttribute('loading')).toBe('eager')
     expect(image.getAttribute('width')).toBe('1200')
@@ -195,7 +196,7 @@ describe('PublicPropertyPage', () => {
     )
   })
 
-  it('puts the cover first and supports gallery buttons and keyboard arrows', () => {
+  it('puts the cover first and supports gallery buttons and keyboard arrows', async () => {
     setProperty(
       makeProperty({
         images: [
@@ -225,21 +226,21 @@ describe('PublicPropertyPage', () => {
     )
     renderPage()
 
-    expect(screen.getAllByAltText('Test Listing')[0].getAttribute('src')).toBe(
+    expect((await screen.findAllByAltText('Test Listing'))[0].getAttribute('src')).toBe(
       'https://cdn.test/p1/cover.webp',
     )
     expect(screen.getByRole('button', { name: 'Show photo 1 of 3' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Show photo 3 of 3' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
-    expect(screen.getAllByAltText('Second photo')[0].getAttribute('src')).toBe(
+    expect((await screen.findAllByAltText('Second photo'))[0].getAttribute('src')).toBe(
       'https://cdn.test/p1/second.webp',
     )
 
     fireEvent.keyDown(screen.getByRole('region', { name: 'Photo gallery' }), {
       key: 'ArrowLeft',
     })
-    expect(screen.getAllByAltText('Test Listing')[0].getAttribute('src')).toBe(
+    expect((await screen.findAllByAltText('Test Listing'))[0].getAttribute('src')).toBe(
       'https://cdn.test/p1/cover.webp',
     )
   })

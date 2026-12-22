@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { useCurrentAgent } from '@/features/auth/use-current-agent'
 import type { Database } from '@/types/database'
 import {
-  getPublicImageUrl,
   useDeleteImage,
   useImages,
   useReorderImages,
   useUpdateAltText,
   useUploadImage,
 } from './api'
+import { useSignedImageUrl } from './use-signed-image'
 
 type ImageRow = Database['public']['Tables']['property_images']['Row']
 
@@ -49,19 +49,24 @@ function PhotoCard({
   const [altText, setAltText] = useState(image.alt_text ?? '')
   const savedAlt = image.alt_text ?? ''
   const altChanged = altText.trim() !== savedAlt
+  const imageUrl = useSignedImageUrl(image.storage_path, 'owner')
 
   return (
     <li className="rounded-lg border border-slate-200 bg-white p-3">
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative h-24 w-32 shrink-0 overflow-hidden rounded-md bg-slate-100">
-          <img
-            src={getPublicImageUrl(image.storage_path)}
-            alt={image.alt_text ?? 'Property photo'}
-            loading="lazy"
-            width={160}
-            height={120}
-            className="h-24 w-32 object-cover"
-          />
+          {imageUrl ? (
+            <img
+              src={imageUrl}
+              alt={image.alt_text ?? 'Property photo'}
+              loading="lazy"
+              width={160}
+              height={120}
+              className="h-24 w-32 object-cover"
+            />
+          ) : (
+            <div className="h-24 w-32 animate-pulse bg-slate-200" aria-hidden="true" />
+          )}
           {index === 0 ? (
             <span className="absolute left-1 top-1 rounded bg-slate-900 px-1.5 py-0.5 text-xs font-medium text-white">
               Cover

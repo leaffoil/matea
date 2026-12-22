@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { supabase } from '@/lib/supabase'
+import { publicSupabase, supabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { buildImagePath } from './paths'
 import { processImage } from './process-image'
@@ -159,6 +159,36 @@ export function useUpdateAltText(propertyId: string | undefined) {
   })
 }
 
-export function getPublicImageUrl(storagePath: string): string {
-  return supabase.storage.from('property-images').getPublicUrl(storagePath).data.publicUrl
+const IMAGE_URL_TTL_SECONDS = 3600
+const IMAGE_URL_CACHE_MS = (IMAGE_URL_TTL_SECONDS - 300) * 1000
+
+const signedImageUrlCache = new Map<string, { url: string; expiresAt: number }>()
+
+async function createSignedImageUrl(
+  storagePath: string,
+  audience: 'public' | 'owner',
+): Promise<string | null> {
+  const cacheKey = `${audience}:${storagePath}`
+  const cached = signedImageUrlCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) return cached.url
+
+  const client = audience === 'public' ? publicSupabase : supabase
+  const { data, error } = await client.storage
+    .from('property-images')
+    .createSignedUrl(storagePath, IMAGE_URL_TTL_SECONDS)
+  if (error || !data?.signedUrl) return null
+
+  signedImageUrlCache.set(cacheKey, {
+    url: data.signedUrl,
+    expiresAt: Date.now() + IMAGE_URL_CACHE_MS,
+  })
+  return data.signedUrl
+}
+
+export function getPublicImageUrl(storagePath: string): Promise<string | null> {
+  return createSignedImageUrl(storagePath, 'public')
+}
+
+export function getOwnerImageUrl(storagePath: string): Promise<string | null> {
+  return createSignedImageUrl(storagePath, 'owner')
 }
