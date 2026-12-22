@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_PAGE } from './constants'
 import {
   changeListingParams,
   parseListingParams,
@@ -49,7 +48,7 @@ describe('parseListingParams / serializeListingParams', () => {
     expect(parseListingParams(new URLSearchParams())).toEqual(defaults)
   })
 
-  it('ignores unknown enum values and invalid numbers, caps q and clamps page', () => {
+  it('ignores unknown enum values and invalid numbers, caps q and keeps high pages', () => {
     const longQ = 'a'.repeat(150)
     const parsed = parseListingParams(
       new URLSearchParams({
@@ -83,7 +82,7 @@ describe('parseListingParams / serializeListingParams', () => {
     expect(parsed.filters.property_condition).toBeUndefined()
     expect(parsed.filters.is_featured).toBeUndefined()
     expect(parsed.sort).toBe('newest')
-    expect(parsed.page).toBe(MAX_PAGE)
+    expect(parsed.page).toBe(999)
   })
 
   it('normalizes invalid pages to 1', () => {
@@ -92,6 +91,21 @@ describe('parseListingParams / serializeListingParams', () => {
     expect(parseListingParams(new URLSearchParams('page=abc')).page).toBe(1)
     expect(parseListingParams(new URLSearchParams('page=2.7')).page).toBe(1)
     expect(parseListingParams(new URLSearchParams('page=2')).page).toBe(2)
+  })
+
+  it('treats blank numeric params as absent but keeps zero', () => {
+    const blank = parseListingParams(
+      new URLSearchParams({ min_price: '  ', max_price: '', bedrooms: '\t', bathrooms: ' ' }),
+    )
+    expect(blank.filters).toEqual({})
+
+    const zero = parseListingParams(new URLSearchParams({ min_price: '0', bedrooms: '0' }))
+    expect(zero.filters).toEqual({ min_price: 0, bedrooms: 0 })
+  })
+
+  it('round-trips page numbers above the old 10-page cap', () => {
+    const state: ListingParams = { filters: {}, sort: 'newest', page: 42 }
+    expect(parseListingParams(serializeListingParams(state)).page).toBe(42)
   })
 })
 

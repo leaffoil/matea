@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { publicSupabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
-import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE } from './constants'
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './constants'
 import {
   escapeLikePattern,
   keywordToLikePattern,
@@ -53,6 +53,11 @@ const PROPERTY_IMAGE_COLUMNS = 'id,storage_path,sort_order,alt_text,is_cover'
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min
   return Math.min(Math.max(Math.trunc(value), min), max)
+}
+
+function clampPage(value: number): number {
+  if (!Number.isFinite(value)) return 1
+  return Math.max(Math.trunc(value), 1)
 }
 
 function isRangeNotSatisfiable(error: unknown): boolean {
@@ -108,7 +113,7 @@ function buildPublicPropertiesQuery(filters: PublicPropertyFilters, head = false
   return query
 }
 
-// Pages outside 1..MAX_PAGE are clamped to that range (documented behavior).
+// Page numbers below 1 are clamped to 1; there is no upper page cap.
 // A request past the last real page returns an empty page after PostgREST
 // answers 416/PGRST103, with total fetched by a head-only count query.
 export async function fetchPublicProperties(
@@ -117,7 +122,7 @@ export async function fetchPublicProperties(
   pageSize = DEFAULT_PAGE_SIZE,
 ): Promise<PublicPropertyListResult> {
   const safePageSize = clamp(pageSize, 1, MAX_PAGE_SIZE)
-  const safePage = clamp(page, 1, MAX_PAGE)
+  const safePage = clampPage(page)
   const from = (safePage - 1) * safePageSize
   const to = from + safePageSize - 1
 
@@ -152,13 +157,13 @@ export async function fetchPublicProperties(
       total,
       page: safePage,
       pageSize: safePageSize,
-      totalPages: Math.min(Math.ceil(total / safePageSize), MAX_PAGE),
+      totalPages: Math.ceil(total / safePageSize),
     }
   }
 
   const items = (data ?? []) as ActivePropertyRow[]
   const total = typeof count === 'number' ? count : items.length
-  const totalPages = Math.min(Math.ceil(total / safePageSize), MAX_PAGE)
+  const totalPages = Math.ceil(total / safePageSize)
 
   return { items, total, page: safePage, pageSize: safePageSize, totalPages }
 }

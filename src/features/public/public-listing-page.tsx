@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { usePublicCities, usePublicProperties } from './api'
-import { DEFAULT_PAGE_SIZE, MAX_PAGE } from './constants'
+import { DEFAULT_PAGE_SIZE } from './constants'
 import { normalizeKeyword, type PublicPropertyFilters, type PublicPropertySort } from './filters'
 import { ActiveFilterChips, ListingFilterPanel } from './listing-filters'
 import { PropertyCard, PropertyCardSkeleton } from './property-card'
@@ -76,12 +76,11 @@ export function PublicListingPage() {
   }
 
   const data = properties.data
-  const maxVisibleResults = MAX_PAGE * DEFAULT_PAGE_SIZE
   const activeFilterCount = Object.keys(state.filters).length
   const hasChanges =
     activeFilterCount > 0 || state.sort !== DEFAULT_LISTING_SORT || state.page > 1
   const currentPage = data?.page ?? state.page
-  const totalPages = data ? Math.min(data.totalPages, MAX_PAGE) : 0
+  const totalPages = data ? data.totalPages : 0
   const isPageOutOfRange = Boolean(
     data && data.items.length === 0 && data.total > 0 && data.page > totalPages,
   )
@@ -145,12 +144,6 @@ export function PublicListingPage() {
                   </span>
                 ) : null}
               </div>
-
-              {data && data.total > maxVisibleResults ? (
-                <p className="text-sm text-slate-600">
-                  Showing the first {maxVisibleResults} results. Refine your search to see more.
-                </p>
-              ) : null}
 
               {properties.isError ? (
                 <div

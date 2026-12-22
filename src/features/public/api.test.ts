@@ -97,13 +97,13 @@ beforeEach(() => {
 })
 
 describe('fetchPublicProperties pagination', () => {
-  it('clamps pageSize to 1..MAX_PAGE_SIZE and page to 1..MAX_PAGE', async () => {
+  it('clamps pageSize to 1..MAX_PAGE_SIZE but allows pages above 10', async () => {
     const query = mockQuery({ data: [], error: null, count: 0 })
     const result = await fetchPublicProperties({}, 99, 999)
 
-    expect(result.page).toBe(10)
+    expect(result.page).toBe(99)
     expect(result.pageSize).toBe(24)
-    expect(opArgs(query, 'range')).toEqual([216, 239])
+    expect(opArgs(query, 'range')).toEqual([2352, 2375])
   })
 
   it('clamps non-positive values up to 1', async () => {
@@ -115,12 +115,12 @@ describe('fetchPublicProperties pagination', () => {
     expect(opArgs(query, 'range')).toEqual([0, 0])
   })
 
-  it('caps totalPages at MAX_PAGE', async () => {
+  it('does not cap totalPages', async () => {
     mockQuery({ data: [], error: null, count: 1000 })
     const result = await fetchPublicProperties({}, 1, 12)
 
     expect(result.total).toBe(1000)
-    expect(result.totalPages).toBe(10)
+    expect(result.totalPages).toBe(84)
   })
 
   it('returns an empty page with the real total on a PGRST103/416 out-of-range page', async () => {
@@ -132,9 +132,9 @@ describe('fetchPublicProperties pagination', () => {
     const countQuery = new MockQuery({ data: null, error: null, count: 1 })
     mocks.from.mockReturnValueOnce(outOfRange).mockReturnValueOnce(countQuery)
 
-    const result = await fetchPublicProperties({}, 3, 12)
+    const result = await fetchPublicProperties({}, 300, 12)
 
-    expect(result).toEqual({ items: [], total: 1, page: 3, pageSize: 12, totalPages: 1 })
+    expect(result).toEqual({ items: [], total: 1, page: 300, pageSize: 12, totalPages: 1 })
     expect(opArgs(countQuery, 'select')).toEqual([
       PUBLIC_PROPERTY_COLUMNS,
       { count: 'exact', head: true },

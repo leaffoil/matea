@@ -80,7 +80,13 @@ export function keywordToLikePattern(raw: unknown): string | null {
 }
 
 export function toNonNegativeNumber(value: unknown): number | undefined {
-  const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return undefined
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
+  }
+  const parsed = typeof value === 'number' ? value : NaN
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
 }
 

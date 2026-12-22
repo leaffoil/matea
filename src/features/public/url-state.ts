@@ -1,4 +1,3 @@
-import { MAX_PAGE } from './constants'
 import {
   normalizeKeyword,
   pickFurnishingType,
@@ -28,7 +27,7 @@ function isSort(value: unknown): value is PublicPropertySort {
 
 function clampPage(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 1
-  return Math.min(Math.max(Math.trunc(value), 1), MAX_PAGE)
+  return Math.max(Math.trunc(value), 1)
 }
 
 function parsePageParam(raw: string | null): number {

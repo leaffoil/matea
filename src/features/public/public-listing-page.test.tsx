@@ -214,16 +214,28 @@ describe('PublicListingPage', () => {
 
   it('offers a way back when the page number is beyond the last page', () => {
     setPropertiesResult({
-      data: makeResult([], { total: 41, page: 10, totalPages: 4 }),
+      data: makeResult([], { total: 41, page: 99, totalPages: 4 }),
     })
     const router = renderPage('/properties?page=99')
 
     expect(screen.getByText('No listings on this page.')).toBeTruthy()
     expect(screen.queryByText('No properties match your filters.')).toBeNull()
+    expect(mockProperties.mock.calls.at(-1)?.[1]).toBe(99)
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to page 1' }))
     expect(router.state.location.search).toBe('')
     expect(mockProperties.mock.calls.at(-1)?.[1]).toBe(1)
+  })
+
+  it('renders pagination beyond page 10 and does not show the old cap notice', () => {
+    setPropertiesResult({
+      data: makeResult([makeProperty()], { total: 1000, page: 1, totalPages: 84 }),
+    })
+    renderPage('/properties')
+
+    expect(screen.getByRole('button', { name: '12' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '84' })).toBeTruthy()
+    expect(screen.queryByText(/Showing the first 120 results/)).toBeNull()
   })
 
   it('shows a friendly error state with a working retry button', () => {
