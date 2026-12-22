@@ -11,6 +11,10 @@
 --
 -- Expected output: a list of PASS notices. Any broken assertion raises an
 -- exception and aborts the transaction.
+--
+-- The script is stage-aware: it passes both before the held migrations
+-- (supabase/held, C2/F2 not applied) and after they are applied. See
+-- docs/ROLLOUT.md for the local commands for both stages.
 
 begin;
 
@@ -101,6 +105,16 @@ begin
   raise notice 'PASS: %', message;
 end;
 $$;
+
+select set_config(
+  'rls_check.f2_revoked',
+  (not has_function_privilege(
+    'anon',
+    'public.submit_inquiry(uuid, uuid, text, text, text, text)',
+    'execute'
+  ))::text,
+  true
+);
 
 -- Fixtures ------------------------------------------------------------------
 
@@ -770,6 +784,24 @@ select rls_check.expect(
     from storage.buckets where id = 'property-images'),
   'property-images bucket file_size_limit is 2097152'
 );
+
+do $$
+declare
+  v_bucket_public boolean;
+begin
+  select public into v_bucket_public
+  from storage.buckets
+  where id = 'property-images';
+
+  if v_bucket_public is null then
+    raise exception 'FAIL: property-images bucket is missing';
+  elsif v_bucket_public then
+    raise notice 'PASS: pre-C2 stage (property-images bucket is public)';
+  else
+    raise notice 'PASS: post-C2 stage (property-images bucket is private)';
+  end if;
+end;
+$$;
 
 select rls_check.expect(
   not exists(
@@ -1799,17 +1831,35 @@ from generate_series(1, 30) as g;
 
 set local role anon;
 
-select rls_check.expect_denied(
-  $$select public.submit_inquiry(
-      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-      null,
-      'RPC Direct Anon',
-      'rpc-direct-anon@example.test',
-      null,
-      'RPC direct anon message'
-    )$$,
-  'anon cannot execute submit_inquiry directly after F2'
-);
+do $block$
+begin
+  if current_setting('rls_check.f2_revoked', true)::boolean then
+    perform rls_check.expect_denied(
+      $$select public.submit_inquiry(
+          'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          null,
+          'RPC Direct Anon',
+          'rpc-direct-anon@example.test',
+          null,
+          'RPC direct anon message'
+        )$$,
+      'post-F2: anon cannot execute submit_inquiry directly'
+    );
+  else
+    perform rls_check.expect(
+      public.submit_inquiry(
+        'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        null,
+        'RPC Pre-F2 Anon',
+        'rpc-pre-f2-anon@example.test',
+        '09000000099',
+        'RPC pre-F2 anon message'
+      ) is not null,
+      'pre-F2: anon can still submit an inquiry directly'
+    );
+  end if;
+end;
+$block$;
 
 select rls_check.expect_error(
   'select 1 from public.inquiries limit 1',
@@ -2099,13 +2149,14 @@ select rls_check.expect(
   'service_role can execute submit_inquiry'
 );
 
-select rls_check.expect(
-  not has_function_privilege(
-    'anon',
-    'public.submit_inquiry(uuid, uuid, text, text, text, text)',
-    'execute'
-  ),
-  'anon cannot execute submit_inquiry directly'
-);
+do $$
+begin
+  if current_setting('rls_check.f2_revoked', true)::boolean then
+    raise notice 'PASS: post-F2 stage verified (anon execute revoked)';
+  else
+    raise notice 'PASS: pre-F2 stage verified (anon execute retained)';
+  end if;
+end;
+$$;
 
 rollback;

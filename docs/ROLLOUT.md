@@ -1,15 +1,25 @@
 # Rollout: review fixes A–F
 
 This is the production rollout for `matea-dev` (project ref `fkhkhwylxjboshxztvrx`).
-Apply the two held migrations (C2 and F2) only after the matching code/function
-is deployed and verified.
+Four migrations are ready in `supabase/migrations` and run before the frontend
+deploy. Two later migrations are held in `supabase/held` and must not be moved
+into `supabase/migrations` until their matching smoke tests pass:
 
-**Do not run `npx supabase db push` before Step 10.** Six migrations are in the
-branch, and a plain push would apply the held migrations early. Apply individual
-files with `psql` or the SQL Editor as listed below, then record each one with
-`supabase migration repair` so later CLI pushes do not re-run it.
+- C1 (`20261222000003_image_signed_read_policies.sql`) — signed-read policy,
+  bucket stays public.
+- C2 (`supabase/held/20261222000004_private_image_bucket.sql`) — move back with
+  a new, later timestamp at Step 6, after signed-URL smoke tests pass.
+- F1 (`20261222000005_inquiry_rate_limit.sql`) — rate-limit table/function and
+  merged `MI011`; keeps direct anon execute for the old frontend.
+- F2 (`supabase/held/20261222000006_revoke_anon_submit_inquiry.sql`) — move back
+  with a new, later timestamp at Step 7, after the Edge Function and new form
+  are live.
 
-## 0. Preconditions
+Normal `npx supabase db push` only sees files in `supabase/migrations`, so no
+migration-history repair is needed. Always use a new timestamp that sorts after
+all existing migrations when moving a held file back.
+
+## 0. Preconditions (before merging to main)
 
 - Confirm the linked project is `matea-dev`: `npx supabase projects list` shows
   `"name":"matea-dev"` with the ref `fkhkhwylxjboshxztvrx` and `"linked":true`
@@ -27,23 +37,25 @@ files with `psql` or the SQL Editor as listed below, then record each one with
   docker exec -i supabase_db_matea psql -U postgres -d postgres \
     -v ON_ERROR_STOP=1 -f - < supabase/tests/rls_check.sql
   ```
-  Every assertion must print `PASS`; the script runs in a transaction and rolls
-  back. `rls_check.sql` expects the final state, including held migrations C2/F2.
-- Keep the DB connection string/password in a local shell variable or password
-  manager, never in chat or the repo:
-  ```bash
-  export MATEA_DB_URL='postgresql://postgres:<db-password>@db.fkhkhwylxjboshxztvrx.supabase.co:5432/postgres'
-  ```
-  The examples below use `psql "$MATEA_DB_URL" -v ON_ERROR_STOP=1 -f <file>`.
-  Running the same file in Dashboard → SQL Editor is equivalent. After each
-  successful file, record the version:
-  ```bash
-  npx supabase migration repair --status applied <version> --remote=fkhkhwylxjboshxztvrx --yes
-  ```
-  The CLI may also ask for the project DB password or login interactively.
-  (For example `20261222000001` for `20261222000001_active_agent_guard.sql`.)
+  `db reset` applies only the non-held migrations (A, B, C1, F1). Every
+  assertion must print `PASS`; the script runs in a transaction and rolls back.
+  It must print the `pre-C2` and `pre-F2` stage notices.
 
-## Secrets and dashboard settings
+  To verify the post-held stage, apply the two held files to the local database,
+  rerun the same test, then reset back to the normal local state:
+  ```bash
+  docker exec -i supabase_db_matea psql -U postgres -d postgres \
+    -v ON_ERROR_STOP=1 -f - < supabase/held/20261222000004_private_image_bucket.sql
+  docker exec -i supabase_db_matea psql -U postgres -d postgres \
+    -v ON_ERROR_STOP=1 -f - < supabase/held/20261222000006_revoke_anon_submit_inquiry.sql
+  docker exec -i supabase_db_matea psql -U postgres -d postgres \
+    -v ON_ERROR_STOP=1 -f - < supabase/tests/rls_check.sql
+  npx supabase db reset
+  ```
+  The second run must print the `post-C2` and `post-F2` stage notices with every
+  assertion `PASS`.
+
+## 1. Secrets and dashboard settings (before merging to main)
 
 Do not paste secret values into chat, git, or shell history. Set them in the
 Supabase Dashboard (Project Settings → Edge Functions → Secrets) or with a
@@ -106,8 +118,8 @@ Dashboard steps:
    still enabled on `public.inquiries` for **Insert** events. No new webhook is
    needed; inquiries inserted by the `submit-inquiry` Edge Function still fire
    it.
-4. **Storage:** do not toggle `property-images` visibility manually. Step 8
-   (migration 004) sets it private and verifies the result.
+4. **Storage:** do not toggle `property-images` visibility manually. The held
+   C2 migration sets it private at Step 6 and verifies the result.
 
 Local-only Turnstile test keys (never production):
 
@@ -119,78 +131,62 @@ The Edge Function treats the Cloudflare test secrets as hostname `example.com`
 so local verification works with `SITE_URL=http://localhost:5173`. Vitest
 provides these test values itself, so `npm test` does not depend on `.env`.
 
-## Ordered rollout
+## 2. Apply the active migrations (before merging to main)
 
-### Step 1 — Apply migration A (`20261222000001_active_agent_guard.sql`)
-
-This makes `current_agent_id()` return null for inactive agents, adds
-self-read for agents, and requires active agents in `agents_owner_update`.
+Apply A, B, C1 and F1 together. Confirm the dry run lists only those four
+migrations and does not list the two held migrations:
 
 ```bash
-psql "$MATEA_DB_URL" -v ON_ERROR_STOP=1 \
-  -f supabase/migrations/20261222000001_active_agent_guard.sql
-npx supabase migration repair --status applied 20261222000001 --remote=fkhkhwylxjboshxztvrx --yes
+npx supabase db push --dry-run --remote=fkhkhwylxjboshxztvrx
 ```
+
+Expected versions: `20261222000001`, `20261222000002`, `20261222000003`,
+`20261222000005`. Then apply and record them in migration history:
+
+```bash
+npx supabase db push --remote=fkhkhwylxjboshxztvrx --yes
+```
+
+The CLI may ask for project credentials or the database password interactively;
+never pass the password on the command line or commit it. If the public REST
+schema cache needs refreshing, run in Dashboard → SQL Editor:
+`notify pgrst, 'reload schema';`
+(or `npx supabase db query "notify pgrst, 'reload schema';" --remote=fkhkhwylxjboshxztvrx --yes`).
 
 Smoke checks:
 
 - Active admin can still sign in and open the admin dashboard.
 - Inactive agent (if one exists) sees **No access**; they cannot read/write
   properties, images, inquiries or storage, and cannot reactivate themselves.
-- Catalog check:
+- Public logged-out pages still load. While the old frontend is still live,
+  signed-in admins may see empty public listings until Step 4 deploys the new
+  frontend, so proceed promptly to Steps 3 and 4.
+- In Dashboard → SQL Editor (read-only check):
   ```sql
-  select pg_get_functiondef('public.current_agent_id()'::regprocedure) like '%is_active = true%' as guarded,
-         (select count(*) from pg_policies where schemaname = 'public'
-            and tablename = 'agents' and policyname = 'agents_owner_select') as self_read_policy;
+  select
+    pg_get_functiondef('public.current_agent_id()'::regprocedure) like '%is_active = true%' as inactive_blocked,
+    (select count(*) from pg_policies where schemaname = 'public'
+       and tablename = 'agents' and policyname = 'agents_owner_select') as self_read_policy,
+    (select count(*) from pg_policies where schemaname = 'storage'
+       and tablename = 'objects'
+       and policyname = 'property_images_storage_public_read') as signed_read_policy,
+    (select public from storage.buckets where id = 'property-images') as bucket_public,
+    has_function_privilege('service_role',
+      'public.submit_inquiry(uuid,uuid,text,text,text,text)', 'execute') as service_can_submit,
+    has_function_privilege('anon',
+      'public.submit_inquiry(uuid,uuid,text,text,text,text)', 'execute') as anon_can_still_submit_directly,
+    has_function_privilege('anon',
+      'public.consume_inquiry_rate_limit(text,integer,integer)', 'execute') as anon_can_limit;
   ```
-  Expect `guarded = true` and `self_read_policy = 1`.
+  Expect `inactive_blocked = true`, `self_read_policy = 1`,
+  `signed_read_policy = 1`, `bucket_public = true`,
+  `service_can_submit = true`, `anon_can_still_submit_directly = true`,
+  `anon_can_limit = false`.
 
-### Step 2 — Apply migration C1 (`20261222000003_image_signed_read_policies.sql`)
+## 3. Deploy the `submit-inquiry` Edge Function (before merging to main)
 
-Adds the anon signed-read policy for active listings of active agents. The
-bucket stays public in this step, so existing public URLs keep working until the
-new frontend is live.
-
-```bash
-psql "$MATEA_DB_URL" -v ON_ERROR_STOP=1 \
-  -f supabase/migrations/20261222000003_image_signed_read_policies.sql
-npx supabase migration repair --status applied 20261222000003 --remote=fkhkhwylxjboshxztvrx --yes
-```
-
-Smoke checks:
-
-- `select public from storage.buckets where id = 'property-images';` still
-  returns `true`.
-- A signed URL request for an active listing succeeds; the policy and tests
-  cover inactive agents/listings on the local DB.
-
-### Step 3 — Apply migration F1 (`20261222000005_inquiry_rate_limit.sql`)
-
-Adds the private rate-limit table/function, grants `service_role` execute on
-`submit_inquiry`, merges the duplicate phone/email throttle into `MI011`, and
-**keeps** anon execute on `submit_inquiry` for the old frontend.
-
-```bash
-psql "$MATEA_DB_URL" -v ON_ERROR_STOP=1 \
-  -f supabase/migrations/20261222000005_inquiry_rate_limit.sql
-npx supabase migration repair --status applied 20261222000005 --remote=fkhkhwylxjboshxztvrx --yes
-```
-
-Smoke checks:
-
-```sql
-select has_function_privilege('service_role', 'public.submit_inquiry(uuid,uuid,text,text,text,text)', 'execute') as service_can_submit,
-       has_function_privilege('anon', 'public.submit_inquiry(uuid,uuid,text,text,text,text)', 'execute') as anon_can_still_submit_directly,
-       has_function_privilege('anon', 'public.consume_inquiry_rate_limit(text,integer,integer)', 'execute') as anon_can_limit;
-```
-
-Expect `service_can_submit = true`, `anon_can_still_submit_directly = true`,
-`anon_can_limit = false`.
-
-### Step 4 — Set secrets and deploy the `submit-inquiry` Edge Function
-
-1. Set the secrets listed above, including `TURNSTILE_SECRET_KEY` and
-   `INQUIRY_IP_HASH_SALT`.
+1. Confirm the secrets from Section 1 are set, including
+   `TURNSTILE_SECRET_KEY` and `INQUIRY_IP_HASH_SALT`.
 2. Deploy:
    ```bash
    npx supabase functions deploy submit-inquiry --no-verify-jwt \
@@ -212,16 +208,20 @@ Expect `service_can_submit = true`, `anon_can_still_submit_directly = true`,
    timeout, or a hostname mismatch all fail closed with this response. Check
    Edge Functions → `submit-inquiry` logs: no secrets or raw IPs are logged.
 
-### Step 5 — Deploy the frontend
+## 4. Merge to main and deploy the frontend
 
-Set `VITE_TURNSTILE_SITE_KEY` in Vercel, then build/deploy the commit containing
-all A–F frontend code (public sessionless client, signed image URLs, pagination
-fixes, type/error fixes, Turnstile inquiry form, privacy notice update).
+**Merge gate:** do not merge to `main` until Sections 0–3 are complete — backup
+confirmed, secrets and dashboard settings done, active migrations applied and
+verified, and the `submit-inquiry` Edge Function deployed and smoke-tested.
 
-Local build check before promoting: `npm run build`. Vercel deploy must succeed
-and serve the new bundle.
+Then merge the reviewed branch stack through `fix/review-findings` into `main`.
+The Vercel production build must have `VITE_TURNSTILE_SITE_KEY` set before the
+merge. Confirm the Vercel deployment succeeds and serves the new bundle
+containing all A–F frontend code (public sessionless client, signed image URLs,
+pagination fixes, type/error fixes, Turnstile inquiry form, privacy notice
+update).
 
-### Step 6 — Smoke tests before held migrations
+## 5. Smoke tests before held migrations
 
 Run these against production with a real browser:
 
@@ -239,7 +239,7 @@ Run these against production with a real browser:
    in Admin → Inquiries, and the notification email at `NOTIFY_TO`. Delete the
    test inquiry row afterward.
 4. **Bad verification:** verify the `submit-inquiry` function returns
-   `TURNSTILE_FAILED` for a missing/invalid token (Step 4 curl).
+   `TURNSTILE_FAILED` for a missing/invalid token (Section 3 curl).
 5. **Filter/page edge cases:** `?page=999` shows "No listings on this page."
    with a link to page 1 and the real total (no 10-page clamp).
    `?min_price=&bedrooms=` behaves like no filter.
@@ -247,42 +247,30 @@ Run these against production with a real browser:
    message in the UI (only if you deliberately test throttling; otherwise rely
    on local `rls_check.sql`).
 
-### Step 7 — Apply migration B (`20261222000002_public_read_anon_only.sql`)
+## 6. Apply held migration C2 (private bucket)
 
-This makes public SELECT policies anon-only, adds the owner image SELECT policy,
-and asserts both public views stay `security_invoker`.
+**Only after Section 5 signed-URL smoke tests pass.** Move the held file into
+`supabase/migrations` with a new, later UTC timestamp (do not reuse
+`20261222000004`) and push only that pending migration:
 
 ```bash
-psql "$MATEA_DB_URL" -v ON_ERROR_STOP=1 \
-  -f supabase/migrations/20261222000002_public_read_anon_only.sql
-npx supabase migration repair --status applied 20261222000002 --remote=fkhkhwylxjboshxztvrx --yes
-npx supabase db query "notify pgrst, 'reload schema';" \
-  --remote=fkhkhwylxjboshxztvrx --yes
+mv supabase/held/20261222000004_private_image_bucket.sql \
+  "supabase/migrations/$(date -u +%Y%m%d%H%M%S)_private_image_bucket.sql"
+npx supabase db push --dry-run --remote=fkhkhwylxjboshxztvrx
+npx supabase db push --remote=fkhkhwylxjboshxztvrx --yes
 ```
+
+The dry run must list exactly one pending migration — the newly renamed C2
+file. Commit the renamed file to `main` after the push succeeds so the
+repository matches remote migration history.
+
+This flips the bucket to private and fails the migration if the update did not
+hit exactly one row or the bucket is still public.
 
 Smoke checks:
 
-- Anonymous/incognito and signed-in admin public pages still load listings,
-  images, cities and property details.
-- Admin photos/preview still load own images; a different authenticated user
-  cannot read another agent's properties, coordinates, images, or agent row.
-- Public site still submits inquiries through Turnstile.
-
-### Step 8 — Apply migration C2 (`20261222000004_private_image_bucket.sql`)
-
-**Only after Step 6 signed-URL smoke tests pass.** This flips the bucket to
-private and fails the migration if the update did not hit exactly one row or the
-bucket is still public.
-
-```bash
-psql "$MATEA_DB_URL" -v ON_ERROR_STOP=1 \
-  -f supabase/migrations/20261222000004_private_image_bucket.sql
-npx supabase migration repair --status applied 20261222000004 --remote=fkhkhwylxjboshxztvrx --yes
-```
-
-Smoke checks:
-
-- `select public from storage.buckets where id = 'property-images';` returns
+- In SQL Editor:
+  `select public from storage.buckets where id = 'property-images';` returns
   `false`.
 - Public listing/detail images still load via new signed URLs; admin photos and
   preview still load. Reload before judging old tabs.
@@ -292,16 +280,24 @@ Smoke checks:
   returns 200; an owner signed URL works after login.
 - Signed URLs are created with a 3600-second expiry (`createSignedUrl(path, 3600)`).
 
-### Step 9 — Apply migration F2 (`20261222000006_revoke_anon_submit_inquiry.sql`)
+## 7. Apply held migration F2 (revoke anon RPC)
 
-**Only after Step 6 form/function smoke tests pass.** This revokes direct anon
-execute on `submit_inquiry`; `service_role` keeps execute for the Edge Function.
+**Only after Section 5 form/function smoke tests pass.** Move the held file into
+`supabase/migrations` with a newer, later timestamp than C2 and push only that
+pending migration:
 
 ```bash
-psql "$MATEA_DB_URL" -v ON_ERROR_STOP=1 \
-  -f supabase/migrations/20261222000006_revoke_anon_submit_inquiry.sql
-npx supabase migration repair --status applied 20261222000006 --remote=fkhkhwylxjboshxztvrx --yes
+mv supabase/held/20261222000006_revoke_anon_submit_inquiry.sql \
+  "supabase/migrations/$(date -u +%Y%m%d%H%M%S)_revoke_anon_submit_inquiry.sql"
+npx supabase db push --dry-run --remote=fkhkhwylxjboshxztvrx
+npx supabase db push --remote=fkhkhwylxjboshxztvrx --yes
 ```
+
+The dry run must list exactly one pending migration — the newly renamed F2
+file. Commit the renamed file to `main` after the push succeeds.
+
+This revokes direct anon execute on `submit_inquiry`; `service_role` keeps
+execute for the Edge Function.
 
 Smoke checks:
 
@@ -323,15 +319,17 @@ Smoke checks:
   ```
   Expect `0`.
 
-### Step 10 — Final verification
+## 8. Final verification
 
 Keep `supabase/tests/rls_check.sql` local-only: it creates fake auth/agent/listing
 fixtures and is not needed against production.
 
-1. `npx supabase migration list --remote=fkhkhwylxjboshxztvrx` shows all six new
-   migrations applied once (`20261222000001`–`20261222000006`) and no pending
-   migrations.
-2. Run this read-only catalog check in the SQL Editor (or `psql`):
+1. `npx supabase migration list --remote=fkhkhwylxjboshxztvrx` shows the four
+   active versions (`20261222000001`, `20261222000002`, `20261222000003`,
+   `20261222000005`) and the two later renamed C2/F2 versions applied, with no
+   pending migrations. The original held versions `20261222000004` and
+   `20261222000006` must not appear as applied.
+2. Run this read-only catalog check in the SQL Editor:
    ```sql
    select
      (select public from storage.buckets where id = 'property-images') as bucket_public,
@@ -362,31 +360,28 @@ fixtures and is not needed against production.
 
 ## Rollbacks
 
-Roll back in reverse order of the steps actually applied. Before reverting the
-frontend while old code relies on public URLs, direct RPC and authenticated
-public reads, first restore F2 (anon execute), C2 (bucket public) and B (public
-policies), then revert the Vercel deployment. After running the rollback SQL for
-a migration, record the version as reverted:
-`npx supabase migration repair --status reverted <version> --remote=fkhkhwylxjboshxztvrx --yes`.
+Roll back in reverse order of the steps actually applied. Do not delete rows
+from `supabase_migrations` or use `migration repair`; if a rollback must be
+permanent, add a new forward migration with a later timestamp to `main`.
+Before reverting the frontend while old code relies on public URLs, direct RPC
+and authenticated public reads, first restore F2 (anon execute), C2 (bucket
+public) and B (public policies), then revert the Vercel deployment.
 
-1. **F2 (revoke):** restore direct anon RPC:
+1. **F2 (revoke), if Step 7 was applied:** restore direct anon RPC:
    ```sql
    grant execute on function public.submit_inquiry(uuid, uuid, text, text, text, text)
      to anon;
    ```
-   Record `20261222000006` as reverted.
-2. **C2 (private bucket):** restore public bucket:
+2. **C2 (private bucket), if Step 6 was applied:** restore a public bucket:
    ```sql
    update storage.buckets set public = true where id = 'property-images';
    ```
-   Record `20261222000004` as reverted.
 3. **B (public reads):** run the rollback SQL block at the top of
    `20261222000002_public_read_anon_only.sql`: drop
    `property_images_owner_select`; restore `agents_public_select`,
    `properties_public_select`, and `property_images_public_select` to
    `to anon, authenticated` with their previous predicates. Leave signups
-   disabled unless intentionally reopening registration. Record `20261222000002`
-   as reverted.
+   disabled unless intentionally reopening registration.
 4. **Frontend:** promote/roll back to the previous Vercel deployment.
 5. **F1 + Edge Function:** delete the unused function if desired:
    `npx supabase functions delete submit-inquiry --remote=fkhkhwylxjboshxztvrx --yes`.
@@ -396,24 +391,23 @@ a migration, record the version as reverted:
    drop table if exists public.inquiry_rate_limits;
    drop function if exists public.submit_inquiry(uuid, uuid, text, text, text, text);
    ```
-   Then re-run the SQL in
-   `supabase/migrations/20261219000006_submit_inquiry.sql` to restore the previous
-   `submit_inquiry` definition and grants (it re-adds separate `MI011`/`MI012`).
-   The old frontend also needs the old `mapInquiryError` messages then. Record
-   `20261222000005` as reverted.
+   Then re-run only the `submit_inquiry` function and grant statements from
+   `supabase/migrations/20261219000006_submit_inquiry.sql` (skip the already
+   existing `create index` statements) to restore the previous definition with
+   separate `MI011`/`MI012`. The old frontend also needs the old
+   `mapInquiryError` messages then.
 6. **C1:** drop the signed-read policy:
    ```sql
    drop policy if exists property_images_storage_public_read on storage.objects;
    ```
-   Restore the bucket public first (C2 rollback) so old image URLs work. Record
-   `20261222000003` as reverted.
+   Restore the bucket public first (C2 rollback) so old image URLs work.
 7. **A:** run the rollback SQL block at the top of
    `20261222000001_active_agent_guard.sql`: drop `agents_owner_select`; recreate
    `agents_owner_update` with `using (user_id = auth.uid())` and
    `with check (user_id = auth.uid())`; restore `current_agent_id()` without the
    `is_active = true` filter. Note: this re-opens owner access for inactive
    agents, so roll back A only if leaving inactive accounts locked out blocks a
-   real recovery. Record `20261222000001` as reverted.
+   real recovery.
 8. **Secrets/env:** remove `TURNSTILE_SECRET_KEY`, `INQUIRY_IP_HASH_SALT`, and
    optional overrides from Supabase if F is fully retired; remove
    `VITE_TURNSTILE_SITE_KEY` from Vercel only after reverting the frontend
@@ -427,10 +421,11 @@ a migration, record the version as reverted:
 - **B:** public pages always use the sessionless anon client. Signed-in admins
   still browse public pages and can read own admin data. Non-owner
   authenticated users no longer see public listings, coordinates, images, or
-  agents. While a previously cached old bundle is still open in a signed-in
-  admin's browser, public pages may look empty until reload.
+  agents. Because B is applied before the merge, signed-in admins on the old
+  frontend may see empty public pages during the short pre-merge window; after
+  the new frontend deploys, reload any previously cached old bundle.
 - **C:** Step 2 (C1) causes no visible change while the bucket stays public.
-  After Step 5 the app requests signed URLs; after Step 8 (C2) unsigned public
+  After Step 4 the app requests signed URLs; after Step 6 (C2) unsigned public
   URLs stop working for new requests. Old cached bundles/tabs that still build
   public URLs show broken images until reload. Previously fetched objects may
   remain in browser/CDN caches until their cache lifetime ends; setting the
@@ -442,16 +437,16 @@ a migration, record the version as reverted:
   Admin views are unaffected.
 - **E:** error mapping and public row typing are internal; no admin/user
   workflow changes. Tests run without a developer `.env`.
-- **F:** Step 3 (F1) keeps old forms working because anon execute remains and
+- **F:** Step 2 (F1) keeps old forms working because anon execute remains and
   the legacy `MI012` duplicate-phone error collapses into generic `MI011`.
-  Step 4 deploys the Turnstile + rate-limited Edge Function; Step 5 switches the
+  Step 3 deploys the Turnstile + rate-limited Edge Function; Step 4 switches the
   form to it. If Turnstile is misconfigured or cannot verify, submissions fail
   closed with a friendly verification error—no inquiry row is created and no
   notification fires. Admin inbox and email notifications are unchanged because
   `submit_inquiry` still inserts the row that triggers the existing webhook.
-  After Step 9 (F2), old cached bundles that call `submit_inquiry` directly get
+  After Step 7 (F2), old cached bundles that call `submit_inquiry` directly get
   a generic failure until reloaded; the new bundle works. Rate limiting is
   10 submissions per 10 minutes per salted IP hash (plus existing per-email/
-  phone and per-agent limits); only hashes are stored and rows older than one day
-  are purged on each rate-limit check. `/privacy` documents Turnstile and
+  phone and per-agent limits); only hashes are stored and rows older than one
+  day are purged on each rate-limit check. `/privacy` documents Turnstile and
   IP-based rate limiting.

@@ -4,7 +4,8 @@
 -- submit-inquiry Edge Function. submit_inquiry is updated to expose one generic
 -- duplicate throttle (MI011) for both email and phone duplicates, grants
 -- service_role execute, and keeps the existing anon/authenticated grant until
--- the Edge Function and form are live (revoked in 20261222000006).
+-- the Edge Function and form are live (revoked separately from supabase/held
+-- after rollout smoke tests pass; see docs/ROLLOUT.md).
 --
 -- Rate rows store only salted hashes computed by the Edge Function, never raw
 -- IPs. Rows older than one day are deleted opportunistically on each check.

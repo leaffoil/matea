@@ -1,6 +1,9 @@
 -- Group C step 2 (#3): flip property-images private.
 --
--- Apply only after the signed-URL code from Group C is deployed and verified.
+-- HELD migration: do not keep this file in supabase/migrations until the
+-- signed-URL code from Group C is deployed and verified. At rollout Step 6,
+-- move it into supabase/migrations with a new, later timestamp and db push.
+-- See docs/ROLLOUT.md.
 -- Bucket is verified private after the update.
 --
 -- Rollback:
