@@ -20,18 +20,33 @@ type ActivePropertyRow = Database['public']['Views']['active_properties']['Row']
 type AgentContactRow = Database['public']['Views']['agent_contacts']['Row']
 type PropertyImageRow = Database['public']['Tables']['property_images']['Row']
 
+type RequiredActiveColumn =
+  | 'id'
+  | 'agent_id'
+  | 'slug'
+  | 'title'
+  | 'listing_type'
+  | 'property_type'
+  | 'price'
+  | 'amenities'
+  | 'is_featured'
+
+export type PublicPropertyRow = Omit<ActivePropertyRow, RequiredActiveColumn> & {
+  [K in RequiredActiveColumn]: NonNullable<ActivePropertyRow[K]>
+}
+
 export type PublicPropertyImage = Pick<
   PropertyImageRow,
   'id' | 'storage_path' | 'sort_order' | 'alt_text' | 'is_cover'
 >
 
-export type PublicPropertyDetail = ActivePropertyRow & {
+export type PublicPropertyDetail = PublicPropertyRow & {
   images: PublicPropertyImage[]
   agent: AgentContactRow | null
 }
 
 export type PublicPropertyListResult = {
-  items: ActivePropertyRow[]
+  items: PublicPropertyRow[]
   total: number
   page: number
   pageSize: number
@@ -161,7 +176,7 @@ export async function fetchPublicProperties(
     }
   }
 
-  const items = (data ?? []) as ActivePropertyRow[]
+  const items = (data ?? []) as PublicPropertyRow[]
   const total = typeof count === 'number' ? count : items.length
   const totalPages = Math.ceil(total / safePageSize)
 
@@ -179,29 +194,23 @@ export async function fetchPublicPropertyBySlug(
   if (error) throw error
   if (!data) return null
 
-  const property = data as ActivePropertyRow
+  const property = data as PublicPropertyRow
 
-  let images: PublicPropertyImage[] = []
-  if (property.id) {
-    const { data: imageRows, error: imagesError } = await publicSupabase
-      .from('property_images')
-      .select(PROPERTY_IMAGE_COLUMNS)
-      .eq('property_id', property.id)
-      .order('sort_order', { ascending: true })
-    if (imagesError) throw imagesError
-    images = (imageRows ?? []) as PublicPropertyImage[]
-  }
+  const { data: imageRows, error: imagesError } = await publicSupabase
+    .from('property_images')
+    .select(PROPERTY_IMAGE_COLUMNS)
+    .eq('property_id', property.id)
+    .order('sort_order', { ascending: true })
+  if (imagesError) throw imagesError
+  const images = (imageRows ?? []) as PublicPropertyImage[]
 
-  let agent: AgentContactRow | null = null
-  if (property.agent_id) {
-    const { data: agentRow, error: agentError } = await publicSupabase
-      .from('agent_contacts')
-      .select(AGENT_CONTACT_COLUMNS)
-      .eq('id', property.agent_id)
-      .maybeSingle()
-    if (agentError) throw agentError
-    agent = (agentRow ?? null) as AgentContactRow | null
-  }
+  const { data: agentRow, error: agentError } = await publicSupabase
+    .from('agent_contacts')
+    .select(AGENT_CONTACT_COLUMNS)
+    .eq('id', property.agent_id)
+    .maybeSingle()
+  if (agentError) throw agentError
+  const agent = (agentRow ?? null) as AgentContactRow | null
 
   return { ...property, images, agent }
 }

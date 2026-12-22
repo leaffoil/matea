@@ -21,7 +21,7 @@ export const INQUIRY_ERROR_MESSAGES: Record<string, string> = {
 export function mapInquiryError(error: unknown): string {
   if (typeof error !== 'object' || error === null) return INQUIRY_GENERIC_ERROR
   const code = (error as { code?: unknown }).code
-  if (typeof code === 'string' && code in INQUIRY_ERROR_MESSAGES) {
+  if (typeof code === 'string' && Object.hasOwn(INQUIRY_ERROR_MESSAGES, code)) {
     return INQUIRY_ERROR_MESSAGES[code]
   }
   return INQUIRY_GENERIC_ERROR

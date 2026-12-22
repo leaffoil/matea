@@ -34,4 +34,10 @@ describe('mapInquiryError', () => {
     expect(mapInquiryError('boom')).toBe(INQUIRY_GENERIC_ERROR)
     expect(mapInquiryError({})).toBe(INQUIRY_GENERIC_ERROR)
   })
+
+  it('falls back for inherited Object prototype keys', () => {
+    expect(mapInquiryError({ code: 'toString' })).toBe(INQUIRY_GENERIC_ERROR)
+    expect(mapInquiryError({ code: 'constructor' })).toBe(INQUIRY_GENERIC_ERROR)
+    expect(mapInquiryError({ code: '__proto__' })).toBe(INQUIRY_GENERIC_ERROR)
+  })
 })
