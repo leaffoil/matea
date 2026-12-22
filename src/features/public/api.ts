@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { supabase } from '@/lib/supabase'
+import { publicSupabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
 import { DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE } from './constants'
@@ -62,7 +62,7 @@ function isRangeNotSatisfiable(error: unknown): boolean {
 }
 
 function buildPublicPropertiesQuery(filters: PublicPropertyFilters, head = false) {
-  let query = supabase
+  let query = publicSupabase
     .from('active_properties')
     .select(PUBLIC_PROPERTY_COLUMNS, { count: 'exact', head })
 
@@ -166,7 +166,7 @@ export async function fetchPublicProperties(
 export async function fetchPublicPropertyBySlug(
   slug: string,
 ): Promise<PublicPropertyDetail | null> {
-  const { data, error } = await supabase
+  const { data, error } = await publicSupabase
     .from('active_properties')
     .select(PUBLIC_PROPERTY_COLUMNS)
     .eq('slug', slug)
@@ -178,7 +178,7 @@ export async function fetchPublicPropertyBySlug(
 
   let images: PublicPropertyImage[] = []
   if (property.id) {
-    const { data: imageRows, error: imagesError } = await supabase
+    const { data: imageRows, error: imagesError } = await publicSupabase
       .from('property_images')
       .select(PROPERTY_IMAGE_COLUMNS)
       .eq('property_id', property.id)
@@ -189,7 +189,7 @@ export async function fetchPublicPropertyBySlug(
 
   let agent: AgentContactRow | null = null
   if (property.agent_id) {
-    const { data: agentRow, error: agentError } = await supabase
+    const { data: agentRow, error: agentError } = await publicSupabase
       .from('agent_contacts')
       .select(AGENT_CONTACT_COLUMNS)
       .eq('id', property.agent_id)
@@ -202,7 +202,7 @@ export async function fetchPublicPropertyBySlug(
 }
 
 export async function submitInquiry(input: InquiryInput): Promise<string> {
-  const { data, error } = await supabase.rpc('submit_inquiry', {
+  const { data, error } = await publicSupabase.rpc('submit_inquiry', {
     p_agent_id: input.agentId,
     p_property_id: input.propertyId,
     p_name: input.name,
@@ -215,7 +215,7 @@ export async function submitInquiry(input: InquiryInput): Promise<string> {
 }
 
 export async function fetchPublicCities(): Promise<string[]> {
-  const { data, error } = await supabase.from('active_properties').select('city')
+  const { data, error } = await publicSupabase.from('active_properties').select('city')
   if (error) throw error
   const rows = (data ?? []) as Array<{ city: string | null }>
   return Array.from(

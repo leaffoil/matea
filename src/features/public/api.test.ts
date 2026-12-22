@@ -5,8 +5,8 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
 }))
 
-vi.mock('@/lib/supabase', () => ({
-  supabase: {
+vi.mock('@/lib/supabase', () => {
+  const client = {
     from: mocks.from,
     rpc: mocks.rpc,
     storage: {
@@ -14,8 +14,9 @@ vi.mock('@/lib/supabase', () => ({
         getPublicUrl: (path: string) => ({ data: { publicUrl: `https://cdn.test/${path}` } }),
       }),
     },
-  },
-}))
+  }
+  return { supabase: client, publicSupabase: client }
+})
 
 import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
 import {

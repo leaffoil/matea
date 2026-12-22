@@ -383,8 +383,32 @@ select rls_check.expect(
 );
 
 select rls_check.expect(
-  (select count(*) from public.properties where slug like 'rls-check-%') = 1,
-  'a different authenticated user sees only the active fixture property'
+  (select count(*) from public.properties where slug like 'rls-check-%') = 0,
+  'a non-owner authenticated user sees no public properties'
+);
+
+select rls_check.expect(
+  (select count(*) from public.properties where latitude is not null) = 0,
+  'a non-owner authenticated user cannot read property coordinates'
+);
+
+select rls_check.expect(
+  (select count(*) from public.agents
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 0,
+  'a non-owner authenticated user cannot read another agent row'
+);
+
+select rls_check.expect(
+  (select count(*) from public.active_properties
+    where id = 'a0000000-0000-0000-0000-000000000001') = 0,
+  'a non-owner authenticated user sees no rows in active_properties'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where id in ('10000000-0000-0000-0000-000000000002',
+                 '10000000-0000-0000-0000-000000000007')) = 0,
+  'a non-owner authenticated user cannot read property images'
 );
 
 select rls_check.expect(
