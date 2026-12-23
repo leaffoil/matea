@@ -5,6 +5,7 @@ import { useProperty, useSetPropertyStatus, useUpdateProperty } from '@/features
 import { SharedForm } from '@/features/properties/shared-form'
 import type { PropertyFormInput } from '@/features/properties/schema'
 import { PUBLISH_INCOMPLETE_MESSAGE, STATUS_ERROR_MESSAGE } from '@/features/properties/errors'
+import { DeleteListingAction } from './delete-listing-action'
 import { PropertyNotFound } from './property-not-found'
 
 function toFormValues(row: PropertyDetail): PropertyFormInput {
@@ -150,6 +151,7 @@ export function EditPropertyPage() {
         onCancel={() => navigate('/admin/properties')}
       />
       <PhotosSection propertyId={property.data.id} />
+      <DeleteListingAction property={property.data} />
     </section>
   )
 }

@@ -132,6 +132,22 @@ describe('InquiriesPage', () => {
     expect(times[0].textContent).toMatch(/minutes? ago|just now/)
   })
 
+  it('keeps an inquiry visible when its linked listing was deleted', () => {
+    mockInquiries.mockReturnValue(
+      makeResult([
+        {
+          ...activeInquiry,
+          property_id: null,
+          property: null,
+        },
+      ]),
+    )
+    renderPage()
+
+    expect(screen.getByText('Jane Buyer')).toBeTruthy()
+    expect(screen.getByText('Listing unavailable')).toBeTruthy()
+  })
+
   it('filters inquiries by status tabs through the URL', async () => {
     mockInquiries.mockImplementation(({ status }) =>
       makeResult(status === 'contacted' ? [draftInquiry] : [activeInquiry, draftInquiry]),

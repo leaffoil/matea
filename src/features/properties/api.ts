@@ -5,7 +5,13 @@ import { slugify } from './utils/slug'
 import { roundCoord } from './utils/location-warning'
 import { extractYoutubeId } from './utils/youtube'
 import type { PropertyFormValues } from './schema'
-import { propertyErrorMessage, SAVE_ERROR_MESSAGE, STATUS_ERROR_MESSAGE } from './errors'
+import {
+  DELETE_ERROR,
+  DELETE_STATUS_ERROR,
+  propertyErrorMessage,
+  SAVE_ERROR_MESSAGE,
+  STATUS_ERROR_MESSAGE,
+} from './errors'
 
 type PropertyRow = Database['public']['Tables']['properties']['Row']
 export type PropertyStatus = Database['public']['Enums']['property_status']
@@ -218,6 +224,158 @@ export function useSetPropertyStatus() {
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['properties'] })
       void queryClient.invalidateQueries({ queryKey: ['property', variables.id] })
+    },
+  })
+}
+
+const PROPERTY_IMAGES_BUCKET = 'property-images'
+const STORAGE_LIST_PAGE_SIZE = 100
+
+async function fetchStoredPhotoPaths(propertyId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('property_images')
+    .select('storage_path')
+    .eq('property_id', propertyId)
+  if (error) throw error
+  return ((data ?? []) as Array<{ storage_path: string }>).map((image) => image.storage_path)
+}
+
+async function listStoredPhotoPaths(agentId: string, propertyId: string): Promise<string[]> {
+  const folder = `${agentId}/${propertyId}`
+  const paths: string[] = []
+
+  for (let offset = 0; ; offset += STORAGE_LIST_PAGE_SIZE) {
+    const { data, error } = await supabase.storage
+      .from(PROPERTY_IMAGES_BUCKET)
+      .list(folder, { limit: STORAGE_LIST_PAGE_SIZE, offset })
+    if (error) throw error
+
+    const entries = data ?? []
+    for (const entry of entries) {
+      if (entry.id !== null) paths.push(`${folder}/${entry.name}`)
+    }
+    if (entries.length < STORAGE_LIST_PAGE_SIZE) break
+  }
+
+  return paths
+}
+
+export async function removePropertyPhotos(
+  agentId: string,
+  propertyId: string,
+  fallbackPaths: string[] = [],
+): Promise<string[]> {
+  let folderPaths: string[]
+  try {
+    folderPaths = await listStoredPhotoPaths(agentId, propertyId)
+  } catch {
+    return Array.from(new Set(fallbackPaths))
+  }
+
+  const paths = Array.from(new Set([...folderPaths, ...fallbackPaths]))
+  if (paths.length > 0) {
+    const { error } = await supabase.storage.from(PROPERTY_IMAGES_BUCKET).remove(paths)
+    if (error) {
+      try {
+        return Array.from(new Set(await listStoredPhotoPaths(agentId, propertyId)))
+      } catch {
+        return paths
+      }
+    }
+  }
+
+  try {
+    return Array.from(new Set(await listStoredPhotoPaths(agentId, propertyId)))
+  } catch {
+    return paths
+  }
+}
+
+export type DeletePropertyResult =
+  | { status: 'deleted' }
+  | { status: 'cleanup-failed'; listingId: string; remainingPaths: string[] }
+
+export async function deleteProperty(input: {
+  id: string
+  agentId: string
+  status: PropertyStatus
+}): Promise<DeletePropertyResult> {
+  if (input.status !== 'draft' && input.status !== 'archived') {
+    throw new Error(DELETE_STATUS_ERROR)
+  }
+
+  let storedPaths: string[]
+  let folderPaths: string[]
+  try {
+    ;[storedPaths, folderPaths] = await Promise.all([
+      fetchStoredPhotoPaths(input.id),
+      listStoredPhotoPaths(input.agentId, input.id),
+    ])
+  } catch {
+    throw new Error(DELETE_ERROR)
+  }
+
+  const paths = Array.from(new Set([...storedPaths, ...folderPaths]))
+  const { data, error } = await supabase
+    .from('properties')
+    .delete()
+    .eq('id', input.id)
+    .select('id')
+  if (error) throw new Error(DELETE_ERROR)
+  if (!data || data.length !== 1) throw new Error(DELETE_STATUS_ERROR)
+
+  if (paths.length === 0) return { status: 'deleted' }
+
+  const remainingPaths = await removePropertyPhotos(input.agentId, input.id, paths)
+  if (remainingPaths.length > 0) {
+    return { status: 'cleanup-failed', listingId: input.id, remainingPaths }
+  }
+  return { status: 'deleted' }
+}
+
+export async function fetchPropertyInquiryCount(propertyId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('inquiries')
+    .select('id', { count: 'exact', head: true })
+    .eq('property_id', propertyId)
+  if (error) throw error
+  return count ?? 0
+}
+
+export function usePropertyInquiryCount(propertyId: string | undefined) {
+  return useQuery({
+    queryKey: ['property-inquiry-count', propertyId],
+    enabled: Boolean(propertyId),
+    queryFn: () => fetchPropertyInquiryCount(propertyId as string),
+  })
+}
+
+export function useDeleteProperty() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: deleteProperty,
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ['properties'] })
+      void queryClient.invalidateQueries({ queryKey: ['property-images', variables.id] })
+      void queryClient.invalidateQueries({ queryKey: ['inquiries'] })
+      void queryClient.invalidateQueries({ queryKey: ['property-inquiry-count', variables.id] })
+    },
+  })
+}
+
+export function useRemovePropertyPhotos() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: { agentId: string; propertyId: string; paths: string[] }) =>
+      removePropertyPhotos(input.agentId, input.propertyId, input.paths),
+    onSuccess: (remainingPaths, variables) => {
+      if (remainingPaths.length === 0) {
+        void queryClient.invalidateQueries({
+          queryKey: ['property-images', variables.propertyId],
+        })
+      }
     },
   })
 }

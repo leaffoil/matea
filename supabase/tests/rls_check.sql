@@ -212,7 +212,12 @@ values
    'a0000000-0000-0000-0000-000000000001',
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
    'Fake Existing Buyer', 'rls-check-existing@example.test',
-   'Fake existing inquiry', 'new');
+   'Fake existing inquiry', 'new'),
+  ('e0000000-0000-0000-0000-000000000002',
+   'a0000000-0000-0000-0000-000000000005',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+   'Fake Archived Buyer', 'rls-check-archived@example.test',
+   'Fake archived inquiry', 'new');
 
 -- 1. Anon property visibility ------------------------------------------------
 
@@ -498,6 +503,13 @@ select rls_check.expect_affected(
   'inactive agent cannot update their own property'
 );
 
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'd0000000-0000-0000-0000-000000000002'$$,
+  0,
+  'inactive agent cannot delete their own draft property'
+);
+
 select rls_check.expect_error(
   $$insert into public.properties
       (agent_id, slug, title, listing_type, property_type, price)
@@ -530,7 +542,21 @@ select rls_check.expect_affected(
   $$delete from public.properties
     where id = 'a0000000-0000-0000-0000-000000000001'$$,
   0,
-  'non-owner cannot delete another agent property'
+  'non-owner cannot delete another agent active property'
+);
+
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'd0000000-0000-0000-0000-000000000001'$$,
+  0,
+  'non-owner cannot delete another agent draft property'
+);
+
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000005'$$,
+  0,
+  'non-owner cannot delete another agent archived property'
 );
 
 select rls_check.expect_error(
@@ -586,7 +612,55 @@ select rls_check.expect_affected(
   $$delete from public.properties
     where id = 'a0000000-0000-0000-0000-000000000001'$$,
   0,
-  'owner cannot delete a non-draft property'
+  'owner cannot delete an active property'
+);
+
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000002'$$,
+  0,
+  'owner cannot delete a reserved property'
+);
+
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000003'$$,
+  0,
+  'owner cannot delete a sold property'
+);
+
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000004'$$,
+  0,
+  'owner cannot delete a rented property'
+);
+
+select rls_check.expect_affected(
+  $$delete from public.properties
+    where id = 'a0000000-0000-0000-0000-000000000005'$$,
+  1,
+  'owner can delete their own archived property'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'd0000000-0000-0000-0000-000000000001') = 0,
+  'deleting a draft property cascades its property_images rows'
+);
+
+select rls_check.expect(
+  (select count(*) from public.property_images
+    where property_id = 'a0000000-0000-0000-0000-000000000005') = 0,
+  'deleting an archived property cascades its property_images rows'
+);
+
+select rls_check.expect(
+  (select count(*) from public.inquiries
+    where id = 'e0000000-0000-0000-0000-000000000002'
+      and property_id is null
+      and agent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 1,
+  'deleting an archived property keeps its inquiry and clears the listing link'
 );
 
 select rls_check.expect_affected(

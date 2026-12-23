@@ -2,6 +2,11 @@ export const PUBLISH_INCOMPLETE_MESSAGE =
   'Add a title, city, area and a price above zero before publishing.'
 export const SAVE_ERROR_MESSAGE = "Couldn't save. Check your connection and try again."
 export const STATUS_ERROR_MESSAGE = "Couldn't update status. Check your connection and try again."
+export const DELETE_STATUS_ERROR =
+  'Only draft or archived listings can be deleted. Archive this listing first.'
+export const DELETE_ERROR = "Couldn't delete the listing. Check your connection and try again."
+export const INQUIRY_COUNT_ERROR =
+  "Couldn't count linked inquiries. Check your connection and try again."
 
 type DatabaseError = {
   code?: string | null
