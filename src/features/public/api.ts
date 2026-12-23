@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { publicSupabase } from '@/lib/supabase'
 import type { Database } from '@/types/database'
 import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './constants'
+import { DEFAULT_PAGE_SIZE, HOME_LISTING_LIMIT, MAX_PAGE_SIZE } from './constants'
 import {
   escapeLikePattern,
   keywordToLikePattern,
@@ -19,6 +19,8 @@ import { INQUIRY_GENERIC_ERROR, mapInquiryError } from './errors'
 type ActivePropertyRow = Database['public']['Views']['active_properties']['Row']
 type AgentContactRow = Database['public']['Views']['agent_contacts']['Row']
 type PropertyImageRow = Database['public']['Tables']['property_images']['Row']
+
+export type PublicAgentContact = AgentContactRow
 
 type RequiredActiveColumn =
   | 'id'
@@ -51,6 +53,11 @@ export type PublicPropertyListResult = {
   page: number
   pageSize: number
   totalPages: number
+}
+
+export type PublicHomeListings = {
+  mode: 'featured' | 'latest'
+  items: PublicPropertyRow[]
 }
 
 export type InquiryInput = {
@@ -184,6 +191,32 @@ export async function fetchPublicProperties(
   return { items, total, page: safePage, pageSize: safePageSize, totalPages }
 }
 
+export async function fetchPublicHomeListings(): Promise<PublicHomeListings> {
+  const featured = await fetchPublicProperties(
+    { is_featured: true, sort: 'newest' },
+    1,
+    HOME_LISTING_LIMIT,
+  )
+  if (featured.items.length > 0) {
+    return { mode: 'featured', items: featured.items }
+  }
+
+  const latest = await fetchPublicProperties({ sort: 'newest' }, 1, HOME_LISTING_LIMIT)
+  return { mode: 'latest', items: latest.items }
+}
+
+export async function fetchPublicAgentContact(): Promise<PublicAgentContact | null> {
+  const { data, error } = await publicSupabase
+    .from('agent_contacts')
+    .select(AGENT_CONTACT_COLUMNS)
+    .order('full_name', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  return (data ?? null) as PublicAgentContact | null
+}
+
 export async function fetchPublicPropertyBySlug(
   slug: string,
 ): Promise<PublicPropertyDetail | null> {
@@ -287,6 +320,21 @@ export function usePublicProperties(
     queryKey: ['public-properties', filters, page, pageSize],
     queryFn: () => fetchPublicProperties(filters, page, pageSize),
     placeholderData: keepPreviousData,
+  })
+}
+
+export function usePublicHomeListings() {
+  return useQuery({
+    queryKey: ['public-home-listings'],
+    queryFn: fetchPublicHomeListings,
+  })
+}
+
+export function usePublicAgentContact() {
+  return useQuery({
+    queryKey: ['public-agent-contact'],
+    queryFn: fetchPublicAgentContact,
+    staleTime: 5 * 60_000,
   })
 }
 

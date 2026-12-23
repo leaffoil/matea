@@ -25,7 +25,9 @@ vi.mock('@/lib/supabase', () => {
 
 import { PUBLIC_PROPERTY_COLUMNS } from '@/features/properties/api'
 import {
+  fetchPublicAgentContact,
   fetchPublicCities,
+  fetchPublicHomeListings,
   fetchPublicProperties,
   fetchPublicPropertyBySlug,
   submitInquiry,
@@ -70,6 +72,9 @@ class MockQuery implements PromiseLike<QueryResult> {
   }
   range(...args: unknown[]) {
     return this.record('range', args)
+  }
+  limit(...args: unknown[]) {
+    return this.record('limit', args)
   }
   maybeSingle(...args: unknown[]) {
     return this.record('maybeSingle', args)
@@ -324,6 +329,78 @@ describe('fetchPublicCities', () => {
     await expect(fetchPublicCities()).resolves.toEqual(['Cebu City', 'Makati'])
     expect(mocks.from).toHaveBeenCalledWith('active_properties')
     expect(opArgs(query, 'select')).toEqual(['city'])
+  })
+})
+
+describe('fetchPublicHomeListings', () => {
+  it('returns up to 3 featured listings without a fallback query', async () => {
+    const item = { id: 'p1', slug: 'featured-home', is_featured: true }
+    const query = mockQuery({ data: [item], error: null, count: 1 })
+
+    await expect(fetchPublicHomeListings()).resolves.toEqual({
+      mode: 'featured',
+      items: [item],
+    })
+
+    expect(mocks.from).toHaveBeenCalledTimes(1)
+    expect(mocks.from).toHaveBeenCalledWith('active_properties')
+    expect(opArgs(query, 'select')?.[0]).toBe(PUBLIC_PROPERTY_COLUMNS)
+    expect(query.ops.filter((op) => op.method === 'eq').map((op) => op.args)).toEqual([
+      ['is_featured', true],
+    ])
+    expect(opArgs(query, 'range')).toEqual([0, 2])
+  })
+
+  it('falls back to newest active listings only when featured is empty', async () => {
+    const featured = new MockQuery({ data: [], error: null, count: 0 })
+    const latest = new MockQuery({
+      data: [{ id: 'p2', slug: 'latest-home', is_featured: false }],
+      error: null,
+      count: 1,
+    })
+    mocks.from.mockReturnValueOnce(featured).mockReturnValueOnce(latest)
+
+    const result = await fetchPublicHomeListings()
+
+    expect(result.mode).toBe('latest')
+    expect(result.items.map((item) => item.id)).toEqual(['p2'])
+    expect(featured.ops.some((op) => op.method === 'eq' && op.args[0] === 'is_featured')).toBe(
+      true,
+    )
+    expect(latest.ops.some((op) => op.method === 'eq' && op.args[0] === 'is_featured')).toBe(
+      false,
+    )
+    expect(opArgs(latest, 'range')).toEqual([0, 2])
+  })
+})
+
+describe('fetchPublicAgentContact', () => {
+  it('queries agent_contacts with explicit columns and limit 1', async () => {
+    const agent = { id: 'a1', full_name: 'Agent' }
+    const query = mockQuery({ data: agent, error: null })
+
+    await expect(fetchPublicAgentContact()).resolves.toEqual(agent)
+
+    expect(mocks.from).toHaveBeenCalledWith('agent_contacts')
+    expect(opArgs(query, 'select')).toEqual([
+      'id,full_name,phone,email,whatsapp,messenger_username,photo_path',
+    ])
+    expect(query.ops.filter((op) => op.method === 'order').map((op) => op.args)).toEqual([
+      ['full_name', { ascending: true }],
+      ['id', { ascending: true }],
+    ])
+    expect(opArgs(query, 'limit')).toEqual([1])
+  })
+
+  it('returns null when there is no active agent', async () => {
+    mockQuery({ data: null, error: null })
+    await expect(fetchPublicAgentContact()).resolves.toBeNull()
+  })
+
+  it('throws query errors', async () => {
+    const error = new Error('agent query failed')
+    mockQuery({ data: null, error })
+    await expect(fetchPublicAgentContact()).rejects.toBe(error)
   })
 })
 

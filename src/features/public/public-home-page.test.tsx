@@ -1,0 +1,320 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/features/properties/media/api', () => ({
+  getPublicImageUrl: vi.fn(),
+  getOwnerImageUrl: vi.fn(async (path: string) => `https://cdn.test/owner/${path}`),
+}))
+
+vi.mock('./api', () => ({
+  usePublicHomeListings: vi.fn(),
+  usePublicAgentContact: vi.fn(),
+}))
+
+import { getPublicImageUrl } from '@/features/properties/media/api'
+import { usePublicAgentContact, usePublicHomeListings } from './api'
+import type {
+  PublicAgentContact,
+  PublicHomeListings,
+  PublicPropertyListResult,
+} from './api'
+import { PublicHomePage } from './public-home-page'
+
+type PropertyRow = PublicPropertyListResult['items'][number]
+type ListingsHookResult = ReturnType<typeof usePublicHomeListings>
+type AgentHookResult = ReturnType<typeof usePublicAgentContact>
+
+const mockListings = vi.mocked(usePublicHomeListings)
+const mockAgent = vi.mocked(usePublicAgentContact)
+const mockImageUrl = vi.mocked(getPublicImageUrl)
+
+function makeProperty(overrides: Partial<PropertyRow> = {}): PropertyRow {
+  return {
+    id: 'p1',
+    agent_id: 'a1',
+    slug: 'p1',
+    title: 'Default Property',
+    description: null,
+    listing_type: 'sale',
+    property_type: 'condo',
+    price: 1500000,
+    price_period: null,
+    bedrooms: 2,
+    bathrooms: 1,
+    parking_slots: 1,
+    floor_area_sqm: 65,
+    lot_area_sqm: null,
+    province: 'Metro Manila',
+    city: 'Makati',
+    barangay: 'Poblacion',
+    area_name: 'Poblacion',
+    amenities: [],
+    is_featured: false,
+    furnishing: null,
+    youtube_video_id: null,
+    published_at: '2024-01-01T00:00:00.000Z',
+    cover_image_path: null,
+    property_condition: null,
+    ...overrides,
+  }
+}
+
+function makeAgent(overrides: Partial<PublicAgentContact> = {}): PublicAgentContact {
+  return {
+    id: 'a1',
+    full_name: 'Agent Smith',
+    phone: '09171234567',
+    email: 'agent@example.com',
+    whatsapp: '09171234567',
+    messenger_username: 'agent.smith',
+    photo_path: null,
+    ...overrides,
+  }
+}
+
+function setListings(result: {
+  data?: PublicHomeListings
+  isError?: boolean
+  isPending?: boolean
+  refetch?: ReturnType<typeof vi.fn>
+}) {
+  mockListings.mockReturnValue({
+    data: result.data,
+    isError: result.isError ?? false,
+    isPending: result.isPending ?? false,
+    refetch: result.refetch ?? vi.fn(),
+    error: null,
+  } as unknown as ListingsHookResult)
+}
+
+function setAgent(
+  data: PublicAgentContact | null | undefined,
+  options: {
+    isError?: boolean
+    isPending?: boolean
+    refetch?: ReturnType<typeof vi.fn>
+  } = {},
+) {
+  mockAgent.mockReturnValue({
+    data,
+    isError: options.isError ?? false,
+    isPending: options.isPending ?? false,
+    refetch: options.refetch ?? vi.fn(),
+    error: null,
+  } as unknown as AgentHookResult)
+}
+
+function renderPage(initialEntry = '/') {
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: <PublicHomePage /> },
+      { path: '/properties', element: <div>Properties page</div> },
+      { path: '/privacy', element: <div>Privacy page</div> },
+    ],
+    { initialEntries: [initialEntry] },
+  )
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+beforeEach(() => {
+  mockListings.mockReset()
+  mockAgent.mockReset()
+  mockImageUrl.mockReset()
+  mockImageUrl.mockImplementation(async (path: string) => `https://cdn.test/${path}`)
+  setListings({ data: { mode: 'featured', items: [] } })
+  setAgent(makeAgent())
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('PublicHomePage', () => {
+  it('renders the hero and sends search filters to /properties', () => {
+    const router = renderPage()
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Matea' })).toBeTruthy()
+    expect(
+      screen.getByText('Find properties for sale and rent across the Philippines.'),
+    ).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Keyword'), { target: { value: '  Makati ' } })
+    fireEvent.change(screen.getByLabelText('Listing type'), { target: { value: 'rent' } })
+    fireEvent.change(screen.getByLabelText('Property type'), { target: { value: 'condo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search properties' }))
+
+    expect(router.state.location.pathname).toBe('/properties')
+    expect(router.state.location.search).toBe('?q=Makati&listing_type=rent&property_type=condo')
+  })
+
+  it('navigates to /properties without a query string when the search is blank', () => {
+    const router = renderPage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search properties' }))
+
+    expect(router.state.location.pathname).toBe('/properties')
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('sets the page title and includes a privacy link in the contact section', () => {
+    document.title = 'Stale title'
+    renderPage()
+
+    expect(document.title).toBe('Matea | Real Estate Listings')
+    expect(
+      within(screen.getByRole('main'))
+        .getByRole('link', { name: 'Privacy Notice' })
+        .getAttribute('href'),
+    ).toBe('/privacy')
+  })
+
+  it('renders featured listings with the featured heading', () => {
+    setListings({
+      data: {
+        mode: 'featured',
+        items: [makeProperty({ slug: 'featured-home', title: 'Featured Home', is_featured: true })],
+      },
+    })
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Featured properties' })).toBeTruthy()
+    const card = screen.getByText('Featured Home').closest('a')
+    expect(card?.getAttribute('href')).toBe('/properties/featured-home')
+    expect(within(card!).getByText('Featured')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'View all properties' }).getAttribute('href')).toBe(
+      '/properties',
+    )
+  })
+
+  it('uses the latest heading when the listing fallback is active', () => {
+    setListings({
+      data: {
+        mode: 'latest',
+        items: [makeProperty({ slug: 'latest-home', title: 'Latest Home' })],
+      },
+    })
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Latest properties' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Featured properties' })).toBeNull()
+    expect(screen.getByText('Latest Home')).toBeTruthy()
+  })
+
+  it('shows skeletons while listings load', () => {
+    setListings({ isPending: true })
+    renderPage()
+
+    expect(screen.getByText('Loading properties…')).toBeTruthy()
+    expect(document.querySelectorAll('.animate-pulse').length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('shows a friendly listings error and retries', () => {
+    const refetch = vi.fn()
+    setListings({ isError: true, refetch })
+    renderPage()
+
+    expect(
+      screen.getByText("Couldn't load properties. Check your connection and try again."),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a clean empty state when there are no active listings', () => {
+    setListings({ data: { mode: 'latest', items: [] } })
+    renderPage()
+
+    expect(screen.getByText('No properties are listed right now.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Featured Home/ })).toBeNull()
+  })
+
+  it('renders only the agent contact buttons that are configured', () => {
+    setAgent(
+      makeAgent({
+        phone: '09171234567',
+        email: 'agent@example.com',
+        whatsapp: null,
+        messenger_username: null,
+      }),
+    )
+    renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Agent' })).toBeTruthy()
+    expect(screen.getByText('Agent Smith')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe(
+      'tel:+639171234567',
+    )
+    expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe(
+      'mailto:agent@example.com',
+    )
+    expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Messenger' })).toBeNull()
+  })
+
+  it('keeps the name card when the agent has no configured contacts', () => {
+    setAgent(
+      makeAgent({
+        phone: null,
+        email: null,
+        whatsapp: null,
+        messenger_username: null,
+        photo_path: null,
+      }),
+    )
+    renderPage()
+
+    expect(screen.getByText('Agent Smith')).toBeTruthy()
+    expect(screen.getByText('A')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Call' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Messenger' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Email' })).toBeNull()
+  })
+
+  it('shows a clean placeholder when the agent photo fails to load', async () => {
+    setAgent(makeAgent({ photo_path: 'agents/agent.webp' }))
+    renderPage()
+
+    const image = await screen.findByAltText('Agent Smith photo')
+    expect(image.getAttribute('src')).toBe('https://cdn.test/agents/agent.webp')
+
+    fireEvent.error(image)
+
+    expect(screen.queryByAltText('Agent Smith photo')).toBeNull()
+    expect(screen.getByText('A')).toBeTruthy()
+  })
+
+  it('keeps the placeholder when the agent photo cannot be signed', async () => {
+    mockImageUrl.mockRejectedValueOnce(new Error('signing denied'))
+    setAgent(makeAgent({ photo_path: 'agents/agent.webp' }))
+    renderPage()
+
+    await waitFor(() => {
+      expect(mockImageUrl).toHaveBeenCalledWith('agents/agent.webp')
+    })
+    expect(screen.queryByAltText('Agent Smith photo')).toBeNull()
+    expect(screen.getByText('A')).toBeTruthy()
+  })
+
+  it('shows a friendly contact error and retries', () => {
+    const refetch = vi.fn()
+    setAgent(null, { isError: true, refetch })
+    renderPage()
+
+    expect(
+      screen.getByText("Couldn't load contact details. Check your connection and try again."),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a contact placeholder when no active agent is found', () => {
+    setAgent(null)
+    renderPage()
+
+    expect(screen.getByText('Contact details are not available right now.')).toBeTruthy()
+  })
+})
