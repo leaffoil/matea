@@ -126,17 +126,20 @@ insert into auth.users (id, email) values
   ('33333333-3333-3333-3333-333333333333', 'rls-check-inactive@example.test');
 
 insert into public.agents
-  (id, user_id, slug, full_name, phone, email, messenger_username, is_active)
+  (id, user_id, slug, full_name, phone, email, messenger_username, is_active, photo_path)
 values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
    '11111111-1111-1111-1111-111111111111',
-   'rls-check-owner', 'Fake Owner Agent', '0000000000', 'owner@example.test', 'owner123', true),
+   'rls-check-owner', 'Fake Owner Agent', '0000000000', 'owner@example.test', 'owner123', true,
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/profile.webp'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
    '22222222-2222-2222-2222-222222222222',
-   'rls-check-other', 'Fake Other Agent', '0000000000', 'other@example.test', 'other456', true),
+   'rls-check-other', 'Fake Other Agent', '0000000000', 'other@example.test', 'other456', true,
+   null),
   ('cccccccc-cccc-cccc-cccc-cccccccccccc',
    '33333333-3333-3333-3333-333333333333',
-   'rls-check-inactive', 'Fake Inactive Agent', '0000000000', 'inactive@example.test', 'inactive789', false);
+   'rls-check-inactive', 'Fake Inactive Agent', '0000000000', 'inactive@example.test', 'inactive789', false,
+   'cccccccc-cccc-cccc-cccc-cccccccccccc/profile.webp');
 
 insert into public.properties
   (id, agent_id, slug, title, listing_type, property_type, status, price,
@@ -947,7 +950,13 @@ insert into storage.objects (bucket_id, name) values
   ('property-images',
    'cccccccc-cccc-cccc-cccc-cccccccccccc/d0000000-0000-0000-0000-000000000003/66666666-6666-6666-6666-666666666666.webp'),
   ('property-images',
-   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/55555555-5555-5555-5555-555555555555.webp');
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/d0000000-0000-0000-0000-000000000001/55555555-5555-5555-5555-555555555555.webp'),
+  ('property-images',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/profile.webp'),
+  ('property-images',
+   'cccccccc-cccc-cccc-cccc-cccccccccccc/profile.webp'),
+  ('property-images',
+   'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/unlisted.webp');
 
 set local role anon;
 
@@ -956,6 +965,27 @@ select rls_check.expect(
     where bucket_id = 'property-images'
       and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/a0000000-0000-0000-0000-000000000001/99999999-9999-9999-9999-999999999999.webp') = 1,
   'anon can read the active listing object of an active agent'
+);
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/profile.webp') = 1,
+  'anon can read the active agent profile photo'
+);
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name = 'cccccccc-cccc-cccc-cccc-cccccccccccc/profile.webp') = 0,
+  'anon cannot read an inactive agent profile photo'
+);
+
+select rls_check.expect(
+  (select count(*) from storage.objects
+    where bucket_id = 'property-images'
+      and name = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/unlisted.webp') = 0,
+  'anon cannot read an unlisted object in an active agent folder'
 );
 
 select rls_check.expect(
@@ -980,8 +1010,8 @@ select rls_check.expect(
 );
 
 select rls_check.expect(
-  (select count(*) from storage.objects where bucket_id = 'property-images') = 1,
-  'anon sees only the active listing object'
+  (select count(*) from storage.objects where bucket_id = 'property-images') = 2,
+  'anon sees only the active listing object and active agent profile photo'
 );
 
 reset role;
@@ -1067,14 +1097,32 @@ select rls_check.expect(
 );
 
 select rls_check.expect(
+  exists(
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'agent_photo_storage_public_read'
+      and cmd = 'SELECT'
+      and roles = array['anon']::name[]
+      and qual like '%property-images%'
+      and qual like '%photo_path%'
+      and qual like '%objects.name%'
+  ),
+  'agent_photo_storage_public_read exists for anon with qualified photo_path check'
+);
+
+select rls_check.expect(
   not exists(
     select 1 from pg_policies
     where schemaname = 'storage'
       and tablename = 'objects'
       and roles && array['anon']::name[]
-      and policyname <> 'property_images_storage_public_read'
+      and policyname not in (
+        'property_images_storage_public_read',
+        'agent_photo_storage_public_read'
+      )
   ),
-  'property_images_storage_public_read is the only anon storage policy'
+  'only the listing and agent photo anon storage policies exist'
 );
 
 -- 16. Reorder RPC -------------------------------------------------------------

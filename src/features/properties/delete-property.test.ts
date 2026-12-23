@@ -128,6 +128,35 @@ describe('deleteProperty', () => {
     expect(list).toHaveBeenCalledTimes(3)
   })
 
+  it('never lists the agent root or removes the agent profile photo', async () => {
+    const images = new MockQuery({
+      data: [{ storage_path: `${agentId}/${propertyId}/photo.webp` }],
+      error: null,
+    })
+    const deleted = new MockQuery({ data: [{ id: propertyId }], error: null })
+    mocks.from.mockReturnValueOnce(images).mockReturnValueOnce(deleted)
+    const { list, remove } = storageMock()
+    list
+      .mockResolvedValueOnce({
+        data: [{ name: 'photo.webp', id: 'photo-id' }],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: [], error: null })
+
+    await expect(
+      deleteProperty({ id: propertyId, agentId, status: 'draft' }),
+    ).resolves.toEqual({ status: 'deleted' })
+
+    for (const [folder] of list.mock.calls) {
+      expect(folder).toBe(`${agentId}/${propertyId}`)
+    }
+    expect(list).not.toHaveBeenCalledWith(agentId, expect.anything())
+    expect(remove).toHaveBeenCalledWith([`${agentId}/${propertyId}/photo.webp`])
+    expect(remove.mock.calls.flatMap(([paths]) => paths as string[])).not.toContain(
+      `${agentId}/profile.webp`,
+    )
+  })
+
   it('reads the image rows and folder before deleting the row', async () => {
     const callOrder: string[] = []
     const images = new MockQuery({ data: [], error: null })
