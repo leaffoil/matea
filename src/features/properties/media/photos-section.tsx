@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react'
 import { useCurrentAgent } from '@/features/auth/use-current-agent'
 import type { Database } from '@/types/database'
 import {
@@ -15,6 +15,64 @@ type ImageRow = Database['public']['Tables']['property_images']['Row']
 type UploadItem = {
   status: 'waiting' | 'processing' | 'done' | 'error'
   message?: string
+}
+
+const MAX_PHOTOS = 20
+const NOTICE_PASTE_LINK = 'Copy the image itself, not its link.'
+const NOTICE_DROP_LINK = "Couldn't get the image. Use Copy image and press Ctrl+V instead."
+const NOTICE_UPLOADING = 'Please wait for the current upload to finish.'
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  const tag = target.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
+
+function filesFromTransfer(data: DataTransfer): File[] {
+  const files: File[] = []
+  if (data.items && data.items.length > 0) {
+    for (const item of Array.from(data.items)) {
+      if (item.kind !== 'file') continue
+      const file = item.getAsFile()
+      if (file) files.push(file)
+    }
+  }
+  if (files.length > 0) return files
+  return data.files ? Array.from(data.files) : []
+}
+
+function isFileDrag(data: DataTransfer | null): boolean {
+  if (!data) return false
+  if ((data.files?.length ?? 0) > 0) return true
+  return Array.from(data.types ?? []).includes('Files')
+}
+
+function hasLinkOrHtml(data: DataTransfer): boolean {
+  const types = Array.from(data.types ?? [])
+  if (types.includes('text/html') || types.includes('text/uri-list')) return true
+  const text = typeof data.getData === 'function' ? data.getData('text/plain') : ''
+  return /^https?:\/\//i.test(text.trim())
+}
+
+function hasPhotoDrag(data: DataTransfer | null): boolean {
+  if (isFileDrag(data)) return true
+  if (!data) return false
+  const types = Array.from(data.types ?? [])
+  return types.includes('text/html') || types.includes('text/uri-list')
+}
+
+function renamePastedFile(file: File): File {
+  const extension =
+    file.type === 'image/jpeg'
+      ? 'jpg'
+      : file.type === 'image/png'
+        ? 'png'
+        : file.type === 'image/webp'
+          ? 'webp'
+          : 'img'
+  const name = `pasted-${crypto.randomUUID()}.${extension}`
+  return new File([file], name, { type: file.type, lastModified: file.lastModified })
 }
 
 type PhotoCardProps = {
@@ -172,6 +230,90 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
   const [uploadItems, setUploadItems] = useState<UploadItem[]>([])
   const [uploadNotice, setUploadNotice] = useState<string | null>(null)
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null)
+  const [dragActive, setDragActive] = useState(false)
+
+  const uploadingRef = useRef(false)
+  const dragDepthRef = useRef(0)
+  const handleFilesRef = useRef<(files: File[]) => Promise<void>>(async () => {})
+
+  const images = imagesQuery.data ?? []
+
+  async function handleFiles(selected: File[]) {
+    if (selected.length === 0) return
+    if (uploadingRef.current) {
+      setUploadNotice(NOTICE_UPLOADING)
+      return
+    }
+
+    const remaining = Math.max(0, MAX_PHOTOS - images.length)
+    const files = selected.slice(0, remaining)
+    if (files.length < selected.length) {
+      setUploadNotice('A listing can have at most 20 photos.')
+    } else {
+      setUploadNotice(null)
+    }
+    if (files.length === 0) return
+
+    uploadingRef.current = true
+    setUploading(true)
+    setUploadItems(files.map(() => ({ status: 'waiting' })))
+
+    try {
+      for (let index = 0; index < files.length; index += 1) {
+        setUploadItems((items) =>
+          items.map((item, itemIndex) =>
+            itemIndex === index ? { status: 'processing' } : item,
+          ),
+        )
+        try {
+          await uploadImage.mutateAsync(files[index])
+          setUploadItems((items) =>
+            items.map((item, itemIndex) =>
+              itemIndex === index ? { status: 'done' } : item,
+            ),
+          )
+        } catch (error) {
+          const message =
+            error instanceof Error
+              ? error.message
+              : "Couldn't upload photo. Check your connection and try again."
+          setUploadItems((items) =>
+            items.map((item, itemIndex) =>
+              itemIndex === index ? { status: 'error', message } : item,
+            ),
+          )
+        }
+      }
+    } finally {
+      uploadingRef.current = false
+      setUploading(false)
+    }
+  }
+
+  useEffect(() => {
+    handleFilesRef.current = handleFiles
+  })
+
+  useEffect(() => {
+    function onPaste(event: ClipboardEvent) {
+      const data = event.clipboardData
+      if (!data) return
+      const files = filesFromTransfer(data)
+      if (files.length > 0) {
+        event.preventDefault()
+        void handleFilesRef.current(files.map(renamePastedFile))
+        return
+      }
+      if (isEditableTarget(event.target)) return
+      if (hasLinkOrHtml(data)) {
+        event.preventDefault()
+        setUploadNotice(NOTICE_PASTE_LINK)
+      }
+    }
+
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  }, [])
 
   if (imagesQuery.isPending) {
     return <p className="text-sm text-slate-500">Loading photos…</p>
@@ -194,8 +336,7 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
     )
   }
 
-  const images = imagesQuery.data
-  const atLimit = images.length >= 20
+  const atLimit = images.length >= MAX_PHOTOS
   const reorderPending = reorderImages.isPending
   const imageError =
     reorderImages.error instanceof Error
@@ -206,48 +347,46 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
           ? updateAltText.error.message
           : null
 
-  async function handleFiles(selected: FileList | null) {
-    if (!selected || selected.length === 0) return
+  function handleDragEnter(event: ReactDragEvent<HTMLElement>) {
+    const data = event.dataTransfer
+    if (!hasPhotoDrag(data)) return
+    if (isEditableTarget(event.target) && !isFileDrag(data)) return
+    event.preventDefault()
+    dragDepthRef.current += 1
+    setDragActive(true)
+  }
 
-    const remaining = Math.max(0, 20 - images.length)
-    const files = Array.from(selected).slice(0, remaining)
-    if (files.length < selected.length) {
-      setUploadNotice('A listing can have at most 20 photos.')
-    } else {
-      setUploadNotice(null)
+  function handleDragOver(event: ReactDragEvent<HTMLElement>) {
+    const data = event.dataTransfer
+    if (!hasPhotoDrag(data)) return
+    if (isEditableTarget(event.target) && !isFileDrag(data)) return
+    event.preventDefault()
+    if (data) data.dropEffect = 'copy'
+    setDragActive(true)
+  }
+
+  function handleDragLeave() {
+    if (dragDepthRef.current === 0) return
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+    if (dragDepthRef.current === 0) setDragActive(false)
+  }
+
+  function handleDrop(event: ReactDragEvent<HTMLElement>) {
+    const data = event.dataTransfer
+    const files = data ? filesFromTransfer(data) : []
+    if (files.length > 0) {
+      event.preventDefault()
+      dragDepthRef.current = 0
+      setDragActive(false)
+      void handleFiles(files)
+      return
     }
-    if (files.length === 0) return
-
-    setUploading(true)
-    setUploadItems(files.map(() => ({ status: 'waiting' })))
-
-    for (let index = 0; index < files.length; index += 1) {
-      setUploadItems((items) =>
-        items.map((item, itemIndex) =>
-          itemIndex === index ? { status: 'processing' } : item,
-        ),
-      )
-      try {
-        await uploadImage.mutateAsync(files[index])
-        setUploadItems((items) =>
-          items.map((item, itemIndex) =>
-            itemIndex === index ? { status: 'done' } : item,
-          ),
-        )
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Couldn't upload photo. Check your connection and try again."
-        setUploadItems((items) =>
-          items.map((item, itemIndex) =>
-            itemIndex === index ? { status: 'error', message } : item,
-          ),
-        )
-      }
-    }
-
-    setUploading(false)
+    if (isEditableTarget(event.target)) return
+    if (!hasPhotoDrag(data)) return
+    event.preventDefault()
+    dragDepthRef.current = 0
+    setDragActive(false)
+    if (data && hasLinkOrHtml(data)) setUploadNotice(NOTICE_DROP_LINK)
   }
 
   function moveImage(index: number, delta: number) {
@@ -267,7 +406,15 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
   }
 
   return (
-    <section className="space-y-4">
+    <section
+      className={`space-y-4 rounded-lg ${
+        dragActive ? 'bg-slate-50 p-3 ring-2 ring-slate-900 ring-offset-2' : ''
+      }`}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-slate-900">Photos</h2>
         <span className="text-sm text-slate-600">{images.length} of 20 photos</span>
@@ -278,6 +425,10 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
           Before uploading, check each photo for house numbers, street signs, documents, and other
           identifying details. Photos are resized and stripped of location data automatically.
         </p>
+        <p className="text-sm text-slate-600">Drag photos here, or paste an image (Ctrl+V)</p>
+        {dragActive ? (
+          <p className="text-sm font-medium text-slate-900">Drop photos here to upload.</p>
+        ) : null}
         <input
           type="file"
           multiple
@@ -285,7 +436,7 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
           disabled={atLimit || uploading}
           onChange={(event) => {
             const selected = event.target.files
-            void handleFiles(selected)
+            void handleFiles(selected ? Array.from(selected) : [])
             event.target.value = ''
           }}
           aria-label="Upload photos"

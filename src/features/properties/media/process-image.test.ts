@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitWithin } from './process-image'
+import { fitWithin, processImage } from './process-image'
 
 describe('fitWithin', () => {
   it('never upscales images within the limit', () => {
@@ -18,5 +18,12 @@ describe('fitWithin', () => {
   it('keeps an exact-limit image unchanged', () => {
     expect(fitWithin(1920, 1080, 1920)).toEqual({ width: 1920, height: 1080 })
     expect(fitWithin(1600, 1600, 1600)).toEqual({ width: 1600, height: 1600 })
+  })
+})
+
+describe('processImage', () => {
+  it('rejects non-image files with a clear message', async () => {
+    const file = new File(['not an image'], 'notes.txt', { type: 'text/plain' })
+    await expect(processImage(file)).rejects.toThrow("That file isn't a JPEG, PNG or WebP photo.")
   })
 })
