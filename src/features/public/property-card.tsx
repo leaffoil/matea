@@ -74,7 +74,7 @@ export function PropertyCard({ property }: { property: PublicPropertyListItem })
         <h2 className="break-words text-base font-semibold text-slate-900 group-hover:underline">
           {property.title ?? 'Untitled listing'}
         </h2>
-        <p className="text-lg font-semibold text-slate-900">{listingPrice(property)}</p>
+        <p className="text-xl font-bold text-brand-green-dark">{listingPrice(property)}</p>
         <p className="text-sm text-slate-600">{place || 'Location not available'}</p>
         {facts.length > 0 ? (
           <p className="mt-1 text-sm text-slate-600">{facts.join(' · ')}</p>

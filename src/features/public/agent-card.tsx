@@ -5,6 +5,8 @@ import { useSignedImageUrl } from '@/features/properties/media/use-signed-image'
 
 const linkClass =
   'rounded-md border border-slate-300 bg-white px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+const primaryLinkClass =
+  'rounded-md border border-brand-green-dark bg-brand-green-dark px-3 py-2 text-center text-sm font-medium text-white hover:border-brand-green-darker hover:bg-brand-green-darker focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 
 export function AgentCard({
   agent,
@@ -47,13 +49,13 @@ export function AgentCard({
             {name.charAt(0).toUpperCase()}
           </div>
         )}
-        <p className="min-w-0 break-words font-medium text-slate-900">{name}</p>
+        <p className="min-w-0 break-words font-bold text-brand-navy">{name}</p>
       </div>
 
       {phone || whatsapp || messenger || email ? (
         <div className="mt-4 grid grid-cols-2 gap-2">
           {phone ? (
-            <a href={phone} className={linkClass}>
+            <a href={phone} className={primaryLinkClass}>
               Call
             </a>
           ) : null}

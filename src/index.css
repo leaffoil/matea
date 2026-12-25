@@ -1,1 +1,9 @@
 @import 'tailwindcss';
+
+@theme {
+  /* Sampled from the Matea favicon/icons. The logo green is too light for AA on white. */
+  --color-brand-green: #00a268;
+  --color-brand-green-dark: #00794d;
+  --color-brand-green-darker: #006b45;
+  --color-brand-navy: #0e1629;
+}
