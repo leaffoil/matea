@@ -28,7 +28,7 @@ const focusClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const fieldClass = `w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm ${focusClass}`
 const labelClass = 'block text-sm font-medium text-slate-700'
-const primaryButton = `rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
+const primaryButton = `motion-button inline-flex items-center justify-center rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
 
 function HomeSearchForm() {
   const navigate = useNavigate()

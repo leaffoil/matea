@@ -309,6 +309,40 @@ describe('PublicPropertyPage', () => {
     )
   })
 
+  it('crossfades between gallery photos with opacity only', async () => {
+    setProperty(
+      makeProperty({
+        images: [
+          {
+            id: 'i1',
+            storage_path: 'p1/cover.webp',
+            sort_order: 0,
+            alt_text: null,
+            is_cover: true,
+          },
+          {
+            id: 'i2',
+            storage_path: 'p1/second.webp',
+            sort_order: 1,
+            alt_text: 'Second photo',
+            is_cover: false,
+          },
+        ],
+      }),
+    )
+    renderPage()
+
+    const cover = (await screen.findAllByAltText('Test Listing'))[0]
+    const second = (await screen.findAllByAltText('Second photo'))[0]
+    expect(cover.className).toContain('opacity-100')
+    expect(cover.className).toContain('transition-opacity')
+    expect(second.className).toContain('opacity-0')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
+    expect(cover.className).toContain('opacity-0')
+    expect(second.className).toContain('opacity-100')
+  })
+
   it('shows a placeholder when there are no photos', () => {
     setProperty(makeProperty({ images: [] }))
     renderPage()

@@ -185,6 +185,9 @@ describe('PublicListingPage', () => {
     const image = await screen.findByAltText('Makati Condo cover photo')
     expect(image.getAttribute('src')).toBe('https://cdn.test/p1/cover.webp')
     expect(image.getAttribute('loading')).toBe('lazy')
+    expect(image.className).toContain('image-fade-in')
+    expect(image.className).toContain('motion-safe:group-hover:scale-[1.03]')
+    expect(condoLink?.className).toContain('motion-safe:hover:-translate-y-0.5')
     expect(document.title).toBe('Properties | Matea')
   })
 

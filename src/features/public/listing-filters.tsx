@@ -25,7 +25,7 @@ const focusClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const fieldClass = `w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm ${focusClass}`
 const labelClass = 'block text-sm font-medium text-slate-700'
-const buttonClass = `rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
+const buttonClass = `motion-button inline-flex items-center justify-center rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
 
 const MINIMUM_OPTIONS = [1, 2, 3, 4, 5] as const
 const SORTS: PublicPropertySort[] = ['newest', 'price_asc', 'price_desc']
@@ -411,7 +411,7 @@ export function ActiveFilterChips({
             type="button"
             onClick={() => onRemove(chip.patch)}
             aria-label={`Remove ${chip.label}`}
-            className={`shrink-0 rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${focusClass}`}
+            className={`motion-button shrink-0 rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${focusClass}`}
           >
             <span aria-hidden="true">×</span>
           </button>

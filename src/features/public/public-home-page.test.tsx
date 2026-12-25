@@ -145,7 +145,9 @@ describe('PublicHomePage', () => {
     fireEvent.change(screen.getByLabelText('Keyword'), { target: { value: '  Makati ' } })
     fireEvent.change(screen.getByLabelText('Listing type'), { target: { value: 'rent' } })
     fireEvent.change(screen.getByLabelText('Property type'), { target: { value: 'condo' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Search properties' }))
+    const searchButton = screen.getByRole('button', { name: 'Search properties' })
+    expect(searchButton.className).toContain('motion-button')
+    fireEvent.click(searchButton)
 
     expect(router.state.location.pathname).toBe('/properties')
     expect(router.state.location.search).toBe('?q=Makati&listing_type=rent&property_type=condo')

@@ -16,8 +16,8 @@ import {
 
 const focusClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
-const primaryButton = `rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
-const secondaryButton = `rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusClass}`
+const primaryButton = `motion-button inline-flex items-center justify-center rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
+const secondaryButton = `motion-button inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusClass}`
 
 export function PublicListingPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -225,7 +225,7 @@ export function PublicListingPage() {
                       type="button"
                       onClick={() => goToPage(pageNumber)}
                       aria-current={pageNumber === currentPage ? 'page' : undefined}
-                      className={`rounded-md border px-3 py-2 text-sm font-medium ${
+                      className={`motion-button rounded-md border px-3 py-2 text-sm font-medium ${
                         pageNumber === currentPage
                           ? 'border-slate-900 bg-slate-900 text-white'
                           : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'

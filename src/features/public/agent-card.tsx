@@ -4,9 +4,9 @@ import { facebookHref, mailtoHref, messengerHref, telHref, whatsappHref } from '
 import { useSignedImageUrl } from '@/features/properties/media/use-signed-image'
 
 const linkClass =
-  'rounded-md border border-slate-300 bg-white px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+  'motion-button inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const facebookLinkClass =
-  'inline-flex items-center justify-center gap-1.5 rounded-md border border-brand-facebook bg-brand-facebook px-3 py-2 text-center text-sm font-medium text-white hover:border-brand-facebook-dark hover:bg-brand-facebook-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+  'motion-button inline-flex items-center justify-center gap-1.5 rounded-md border border-brand-facebook bg-brand-facebook px-3 py-2 text-center text-sm font-medium text-white hover:border-brand-facebook-dark hover:bg-brand-facebook-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const detailLinkClass =
   'flex min-w-0 items-start gap-2 rounded-md text-sm text-slate-700 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const iconClass = 'mt-0.5 h-4 w-4 shrink-0'
@@ -99,7 +99,7 @@ export function AgentCard({
               height={64}
               loading="lazy"
               onError={() => setFailedPhotoUrl(photoSrc)}
-              className="h-16 w-16 rounded-full object-cover @md:h-20 @md:w-20"
+              className="image-fade-in h-16 w-16 rounded-full object-cover @md:h-20 @md:w-20"
             />
           ) : (
             <div

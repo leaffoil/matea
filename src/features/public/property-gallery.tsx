@@ -32,7 +32,6 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
 
   const activeIndex = Math.min(index, ordered.length - 1)
   const active = ordered[activeIndex]
-  const alt = imageAlt(active, title)
 
   const show = (nextIndex: number) => {
     setIndex((nextIndex + ordered.length) % ordered.length)
@@ -57,19 +56,31 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
       onKeyDown={onKeyDown}
       className="space-y-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
     >
-      <div className="relative overflow-hidden rounded-lg bg-slate-100">
-        {urls[active.storage_path] ? (
-          <img
-            src={urls[active.storage_path]}
-            alt={alt}
-            width={1200}
-            height={900}
-            loading={activeIndex === 0 ? 'eager' : 'lazy'}
-            className="aspect-[4/3] w-full object-cover"
-          />
-        ) : (
-          <div className="aspect-[4/3] w-full animate-pulse bg-slate-200" aria-hidden="true" />
-        )}
+      <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-slate-100">
+        <div className="image-fade-in absolute inset-0">
+          {ordered.map((image, imageIndex) => {
+            const url = urls[image.storage_path]
+            if (!url) return null
+            const isActive = imageIndex === activeIndex
+            return (
+              <img
+                key={image.id}
+                src={url}
+                alt={imageAlt(image, title)}
+                width={1200}
+                height={900}
+                loading={imageIndex === 0 ? 'eager' : 'lazy'}
+                aria-hidden={isActive ? undefined : 'true'}
+                className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+                  isActive ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+            )
+          })}
+          {!urls[active.storage_path] ? (
+            <div className="absolute inset-0 animate-pulse bg-slate-200" aria-hidden="true" />
+          ) : null}
+        </div>
 
         {ordered.length > 1 ? (
           <>
@@ -77,7 +88,7 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
               type="button"
               onClick={() => show(activeIndex - 1)}
               aria-label="Previous photo"
-              className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-lg font-medium text-slate-900 shadow hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+              className="motion-button absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-lg font-medium text-slate-900 shadow hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
             >
               &lsaquo;
             </button>
@@ -85,7 +96,7 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
               type="button"
               onClick={() => show(activeIndex + 1)}
               aria-label="Next photo"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-lg font-medium text-slate-900 shadow hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+              className="motion-button absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-lg font-medium text-slate-900 shadow hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
             >
               &rsaquo;
             </button>
@@ -102,7 +113,7 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
               onClick={() => setIndex(imageIndex)}
               aria-label={`Show photo ${imageIndex + 1} of ${ordered.length}`}
               aria-current={imageIndex === activeIndex ? 'true' : undefined}
-              className={`shrink-0 overflow-hidden rounded-md border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+              className={`motion-button shrink-0 overflow-hidden rounded-md border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
                 imageIndex === activeIndex ? 'border-slate-900' : 'border-transparent'
               }`}
             >
@@ -113,7 +124,7 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
                   width={160}
                   height={120}
                   loading="lazy"
-                  className="h-16 w-24 object-cover"
+                  className="image-fade-in h-16 w-24 object-cover"
                 />
               ) : (
                 <div className="h-16 w-24 bg-slate-200" aria-hidden="true" />

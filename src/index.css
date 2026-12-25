@@ -10,3 +10,30 @@
   --color-brand-facebook: #166FE5;
   --color-brand-facebook-dark: #1259B8;
 }
+
+@keyframes image-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .image-fade-in {
+    animation: image-fade-in 200ms ease-out both;
+  }
+
+  .motion-button {
+    transition: transform 150ms ease-out, opacity 150ms ease-out;
+  }
+
+  .motion-button:not(:disabled):hover {
+    transform: scale(1.02);
+  }
+
+  .motion-button:not(:disabled):active {
+    transform: scale(0.98);
+  }
+}

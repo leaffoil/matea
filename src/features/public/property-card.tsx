@@ -7,7 +7,7 @@ import { conditionLabel } from './labels'
 export type PublicPropertyListItem = PublicPropertyListResult['items'][number]
 
 const cardLinkClass =
-  'group flex h-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm transition hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+  'group flex h-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:-translate-y-0.5'
 
 function factsFor(property: PublicPropertyListItem): string[] {
   const facts: string[] = []
@@ -42,7 +42,7 @@ export function PropertyCard({ property }: { property: PublicPropertyListItem })
             src={cover}
             alt={property.title ? `${property.title} cover photo` : 'Property cover photo'}
             loading="lazy"
-            className="aspect-[4/3] w-full object-cover"
+            className="image-fade-in aspect-[4/3] w-full object-cover motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:group-hover:scale-[1.03]"
           />
         ) : property.cover_image_path ? (
           <div className="aspect-[4/3] w-full animate-pulse bg-slate-200" aria-hidden="true" />
