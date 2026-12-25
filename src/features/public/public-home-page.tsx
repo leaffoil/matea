@@ -194,8 +194,14 @@ function HomeContact() {
   const agent = agentQuery.data
 
   return (
-    <section aria-labelledby="home-contact-heading" className="space-y-3">
-      <h2 id="home-contact-heading" className="text-xl font-semibold text-slate-900 sm:text-2xl">
+    <section
+      aria-labelledby="home-contact-heading"
+      className="mx-auto w-full max-w-2xl space-y-3"
+    >
+      <h2
+        id="home-contact-heading"
+        className="text-center text-xl font-semibold text-slate-900 sm:text-2xl"
+      >
         Contact
       </h2>
 
@@ -240,7 +246,7 @@ function HomeContact() {
         </div>
       )}
 
-      <p className="text-sm text-slate-600">
+      <p className="text-center text-sm text-slate-600">
         <Link
           to="/privacy"
           className={`rounded-md underline hover:text-slate-900 ${focusClass}`}

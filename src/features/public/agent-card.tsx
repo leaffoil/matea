@@ -87,86 +87,88 @@ export function AgentCard({
     agent.photo_path && photoUrl && failedPhotoUrl !== photoUrl ? photoUrl : null
 
   return (
-    <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-4">
+    <section className="@container w-full min-w-0 max-w-2xl rounded-lg border border-slate-200 bg-white p-4">
       <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-      <div className="mt-3 flex items-center gap-3">
-        {photoSrc ? (
-          <img
-            src={photoSrc}
-            alt={`${name} photo`}
-            width={64}
-            height={64}
-            loading="lazy"
-            onError={() => setFailedPhotoUrl(photoSrc)}
-            className="h-16 w-16 rounded-full object-cover"
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-200 text-lg font-semibold text-slate-600"
-          >
-            {name.charAt(0).toUpperCase()}
-          </div>
-        )}
-        <p className="min-w-0 break-words font-bold text-brand-navy">{name}</p>
-      </div>
-
-      {phone || email || hasButtons ? (
-        <div className="mt-4 space-y-3">
-          {phone || email ? (
-            <div className="space-y-2">
-              {phone && phoneNumber ? (
-                <a href={phone} className={detailLinkClass}>
-                  <PhoneIcon />
-                  <span className="min-w-0 break-words">{phoneNumber}</span>
-                </a>
-              ) : null}
-              {email && emailAddress ? (
-                <a href={email} className={detailLinkClass}>
-                  <MailIcon />
-                  <span className="min-w-0 break-all">{emailAddress}</span>
-                </a>
-              ) : null}
+      <div className="mt-3 grid gap-4 @md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @md:items-center">
+        <div className="flex items-center gap-3">
+          {photoSrc ? (
+            <img
+              src={photoSrc}
+              alt={`${name} photo`}
+              width={64}
+              height={64}
+              loading="lazy"
+              onError={() => setFailedPhotoUrl(photoSrc)}
+              className="h-16 w-16 rounded-full object-cover @md:h-20 @md:w-20"
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-200 text-lg font-semibold text-slate-600 @md:h-20 @md:w-20 @md:text-xl"
+            >
+              {name.charAt(0).toUpperCase()}
             </div>
-          ) : null}
-
-          {hasButtons ? (
-            <div className="grid grid-cols-2 gap-2">
-              {facebook ? (
-                <a
-                  href={facebook}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={facebookLinkClass}
-                >
-                  <FacebookIcon />
-                  Facebook
-                </a>
-              ) : null}
-              {whatsapp ? (
-                <a
-                  href={whatsapp}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={linkClass}
-                >
-                  WhatsApp
-                </a>
-              ) : null}
-              {messenger ? (
-                <a
-                  href={messenger}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={linkClass}
-                >
-                  Messenger
-                </a>
-              ) : null}
-            </div>
-          ) : null}
+          )}
+          <p className="min-w-0 break-words font-bold text-brand-navy">{name}</p>
         </div>
-      ) : null}
+
+        {phone || email || hasButtons ? (
+          <div className="space-y-3 @md:space-y-2">
+            {phone || email ? (
+              <div className="space-y-2">
+                {phone && phoneNumber ? (
+                  <a href={phone} className={detailLinkClass}>
+                    <PhoneIcon />
+                    <span className="min-w-0 break-words">{phoneNumber}</span>
+                  </a>
+                ) : null}
+                {email && emailAddress ? (
+                  <a href={email} className={detailLinkClass}>
+                    <MailIcon />
+                    <span className="min-w-0 break-all">{emailAddress}</span>
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+
+            {hasButtons ? (
+              <div className="grid grid-cols-2 gap-2 @md:grid-cols-1">
+                {facebook ? (
+                  <a
+                    href={facebook}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={facebookLinkClass}
+                  >
+                    <FacebookIcon />
+                    Facebook
+                  </a>
+                ) : null}
+                {whatsapp ? (
+                  <a
+                    href={whatsapp}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    WhatsApp
+                  </a>
+                ) : null}
+                {messenger ? (
+                  <a
+                    href={messenger}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    Messenger
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </section>
   )
 }
