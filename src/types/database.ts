@@ -420,6 +420,7 @@ export type Database = {
       agent_contacts: {
         Row: {
           email: string | null
+          facebook_url: string | null
           full_name: string | null
           id: string | null
           messenger_username: string | null
@@ -430,6 +431,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           email?: string | null
+          facebook_url?: string | null
           full_name?: string | null
           id?: string | null
           messenger_username?: string | null
@@ -439,6 +441,7 @@ export type Database = {
         }
         Update: {
           email?: string | null
+          facebook_url?: string | null
           full_name?: string | null
           id?: string | null
           messenger_username?: string | null

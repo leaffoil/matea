@@ -69,6 +69,7 @@ function makeAgent(overrides: Partial<PublicAgentContact> = {}): PublicAgentCont
     email: 'agent@example.com',
     whatsapp: '09171234567',
     messenger_username: 'agent.smith',
+    facebook_url: null,
     photo_path: null,
     ...overrides,
   }
@@ -261,6 +262,7 @@ describe('PublicHomePage', () => {
         email: null,
         whatsapp: null,
         messenger_username: null,
+        facebook_url: null,
         photo_path: null,
       }),
     )
@@ -272,6 +274,59 @@ describe('PublicHomePage', () => {
     expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Messenger' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Email' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Facebook' })).toBeNull()
+  })
+
+  it('shows linked phone and email details with icons and keeps the contact buttons', () => {
+    setAgent(makeAgent({ facebook_url: 'https://www.facebook.com/agent.smith' }))
+    renderPage()
+
+    const phoneLink = screen.getByRole('link', { name: '09171234567' })
+    expect(phoneLink.getAttribute('href')).toBe('tel:+639171234567')
+    expect(phoneLink.querySelector('svg')).toBeTruthy()
+
+    const emailLink = screen.getByRole('link', { name: 'agent@example.com' })
+    expect(emailLink.getAttribute('href')).toBe('mailto:agent@example.com')
+    expect(emailLink.querySelector('svg')).toBeTruthy()
+
+    expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe(
+      'tel:+639171234567',
+    )
+    expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe(
+      'mailto:agent@example.com',
+    )
+
+    const facebook = screen.getByRole('link', { name: 'Facebook' })
+    expect(facebook.getAttribute('href')).toBe('https://www.facebook.com/agent.smith')
+    expect(facebook.getAttribute('target')).toBe('_blank')
+    expect(facebook.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(facebook.querySelector('svg')).toBeTruthy()
+  })
+
+  it.each([
+    null,
+    '',
+    'http://facebook.com/agent.smith',
+    'https://example.com/agent.smith',
+    'https://facebook.com.evil.test/agent.smith',
+  ])('hides the Facebook link for unsafe URL %s', (facebookUrl) => {
+    setAgent(makeAgent({ facebook_url: facebookUrl }))
+    renderPage()
+
+    expect(screen.queryByRole('link', { name: 'Facebook' })).toBeNull()
+  })
+
+  it('lets long email addresses wrap on mobile', () => {
+    const longEmail =
+      'a.very.long.agent.email.address.for.mobile.wrapping@example.test'
+    setAgent(makeAgent({ email: longEmail }))
+    renderPage()
+
+    const emailLink = screen.getByRole('link', { name: longEmail })
+    expect(emailLink.querySelector('span')?.className).toContain('break-all')
+    expect(screen.getByRole('heading', { name: 'Agent' }).closest('section')?.className).toContain(
+      'min-w-0',
+    )
   })
 
   it('shows a clean placeholder when the agent photo fails to load', async () => {

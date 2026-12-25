@@ -126,19 +126,23 @@ insert into auth.users (id, email) values
   ('33333333-3333-3333-3333-333333333333', 'rls-check-inactive@example.test');
 
 insert into public.agents
-  (id, user_id, slug, full_name, phone, email, messenger_username, is_active, photo_path)
+  (id, user_id, slug, full_name, phone, email, messenger_username, facebook_url,
+   is_active, photo_path)
 values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
    '11111111-1111-1111-1111-111111111111',
-   'rls-check-owner', 'Fake Owner Agent', '0000000000', 'owner@example.test', 'owner123', true,
+   'rls-check-owner', 'Fake Owner Agent', '0000000000', 'owner@example.test', 'owner123',
+   'https://www.facebook.com/fake.owner.agent', true,
    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/profile.webp'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
    '22222222-2222-2222-2222-222222222222',
-   'rls-check-other', 'Fake Other Agent', '0000000000', 'other@example.test', 'other456', true,
+   'rls-check-other', 'Fake Other Agent', '0000000000', 'other@example.test', 'other456',
+   null, true,
    null),
   ('cccccccc-cccc-cccc-cccc-cccccccccccc',
    '33333333-3333-3333-3333-333333333333',
-   'rls-check-inactive', 'Fake Inactive Agent', '0000000000', 'inactive@example.test', 'inactive789', false,
+   'rls-check-inactive', 'Fake Inactive Agent', '0000000000', 'inactive@example.test',
+   'inactive789', 'https://www.facebook.com/fake.inactive.agent', false,
    'cccccccc-cccc-cccc-cccc-cccccccccccc/profile.webp');
 
 insert into public.properties
@@ -1754,7 +1758,7 @@ select rls_check.expect(
     where attrelid = 'public.agent_contacts'::regclass
       and attnum > 0
       and not attisdropped)
-  = 'id,full_name,phone,email,whatsapp,messenger_username,photo_path',
+  = 'id,full_name,phone,email,whatsapp,messenger_username,photo_path,facebook_url',
   'agent_contacts exposes exactly the intended columns'
 );
 
@@ -1798,7 +1802,8 @@ select rls_check.expect(
       and full_name = 'Fake Owner Agent'
       and phone = '0000000000'
       and email = 'owner@example.test'
-      and messenger_username = 'valid.name') = 1,
+      and messenger_username = 'valid.name'
+      and facebook_url = 'https://www.facebook.com/fake.owner.agent') = 1,
   'anon sees the active owner in agent_contacts with contact fields'
 );
 
@@ -1844,9 +1849,18 @@ select rls_check.expect_denied(
   'anon cannot SELECT agents.bio from base table'
 );
 
-select rls_check.expect_denied(
-  'select facebook_url from public.agents limit 1',
-  'anon cannot SELECT agents.facebook_url from base table'
+select rls_check.expect(
+  (select count(*) from public.agents
+    where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      and facebook_url = 'https://www.facebook.com/fake.owner.agent') = 1,
+  'anon can SELECT agents.facebook_url for active agents from base table'
+);
+
+select rls_check.expect(
+  (select count(*) from public.agents
+    where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
+      and facebook_url is not null) = 0,
+  'anon cannot SELECT agents.facebook_url for inactive agents'
 );
 
 select rls_check.expect_denied(

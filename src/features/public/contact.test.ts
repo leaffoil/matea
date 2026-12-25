@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  facebookHref,
   isValidEmail,
   mailtoHref,
   messengerHref,
@@ -45,6 +46,27 @@ describe('contact links', () => {
     expect(messengerHref('@local.seed.active')).toBe('https://m.me/local.seed.active')
     expect(messengerHref('agent name')).toBe('https://m.me/agent%20name')
     expect(mailtoHref(' agent@example.com ')).toBe('mailto:agent@example.com')
+  })
+})
+
+describe('facebookHref', () => {
+  it('accepts https facebook.com URLs', () => {
+    expect(facebookHref('https://facebook.com/agent')).toBe('https://facebook.com/agent')
+    expect(facebookHref(' https://www.facebook.com/agent ')).toBe(
+      'https://www.facebook.com/agent',
+    )
+    expect(facebookHref('https://m.facebook.com/agent')).toBe('https://m.facebook.com/agent')
+  })
+
+  it('rejects empty, insecure and non-facebook URLs', () => {
+    expect(facebookHref(null)).toBeNull()
+    expect(facebookHref('')).toBeNull()
+    expect(facebookHref('http://facebook.com/agent')).toBeNull()
+    expect(facebookHref('javascript:alert(1)')).toBeNull()
+    expect(facebookHref('https://facebook.com.evil.test/agent')).toBeNull()
+    expect(facebookHref('https://evilfacebook.com/agent')).toBeNull()
+    expect(facebookHref('https://facebook.com@evil.test/agent')).toBeNull()
+    expect(facebookHref('not a url')).toBeNull()
   })
 })
 

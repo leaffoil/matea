@@ -70,7 +70,8 @@ export type InquiryInput = {
   turnstileToken: string
 }
 
-const AGENT_CONTACT_COLUMNS = 'id,full_name,phone,email,whatsapp,messenger_username,photo_path'
+const AGENT_CONTACT_COLUMNS =
+  'id,full_name,phone,email,whatsapp,messenger_username,photo_path,facebook_url'
 const PROPERTY_IMAGE_COLUMNS = 'id,storage_path,sort_order,alt_text,is_cover'
 
 function clamp(value: number, min: number, max: number): number {

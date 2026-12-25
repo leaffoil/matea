@@ -52,12 +52,12 @@ const AGENT_CONTACT_COLUMNS = [
   'whatsapp',
   'messenger_username',
   'photo_path',
+  'facebook_url',
 ]
 const EXCLUDED_AGENT_COLUMNS = [
   'user_id',
   'slug',
   'bio',
-  'facebook_url',
   'prc_license_no',
   'is_active',
   'created_at',

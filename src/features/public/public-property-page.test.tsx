@@ -87,6 +87,7 @@ function makeProperty(overrides: Partial<PublicPropertyDetail> = {}): PublicProp
       email: 'agent@example.com',
       whatsapp: '09171234567',
       messenger_username: 'agent.smith',
+      facebook_url: 'https://www.facebook.com/agent.smith',
       photo_path: null,
     },
     ...overrides,
@@ -190,6 +191,12 @@ describe('PublicPropertyPage', () => {
     expect(iframe?.getAttribute('loading')).toBe('lazy')
 
     expect(screen.getByText('Agent Smith')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '09171234567' }).getAttribute('href')).toBe(
+      'tel:+639171234567',
+    )
+    expect(screen.getByRole('link', { name: 'agent@example.com' }).getAttribute('href')).toBe(
+      'mailto:agent@example.com',
+    )
     expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe(
       'tel:+639171234567',
     )
@@ -202,6 +209,10 @@ describe('PublicPropertyPage', () => {
     expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe(
       'mailto:agent@example.com',
     )
+    const facebook = screen.getByRole('link', { name: 'Facebook' })
+    expect(facebook.getAttribute('href')).toBe('https://www.facebook.com/agent.smith')
+    expect(facebook.getAttribute('target')).toBe('_blank')
+    expect(facebook.getAttribute('rel')).toBe('noopener noreferrer')
 
     const image = await screen.findByAltText('Test Listing')
     expect(image.getAttribute('src')).toBe('https://cdn.test/p1/cover.webp')

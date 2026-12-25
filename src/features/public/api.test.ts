@@ -383,7 +383,7 @@ describe('fetchPublicAgentContact', () => {
 
     expect(mocks.from).toHaveBeenCalledWith('agent_contacts')
     expect(opArgs(query, 'select')).toEqual([
-      'id,full_name,phone,email,whatsapp,messenger_username,photo_path',
+      'id,full_name,phone,email,whatsapp,messenger_username,photo_path,facebook_url',
     ])
     expect(query.ops.filter((op) => op.method === 'order').map((op) => op.args)).toEqual([
       ['full_name', { ascending: true }],

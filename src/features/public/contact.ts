@@ -38,3 +38,17 @@ export function mailtoHref(email: string | null | undefined): string | null {
   const value = email?.trim()
   return value ? `mailto:${value}` : null
 }
+
+export function facebookHref(url: string | null | undefined): string | null {
+  const value = url?.trim()
+  if (!value) return null
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null
+    const host = parsed.hostname.toLowerCase()
+    if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return null
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
