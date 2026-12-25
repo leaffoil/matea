@@ -172,19 +172,31 @@ describe('PublicPropertyPage', () => {
     expect(screen.getByText('Test Area, Poblacion, Makati, Metro Manila')).toBeTruthy()
     expect(screen.getByText('New Listing')).toBeTruthy()
     expect(screen.getByText('Featured')).toBeTruthy()
-    expect(screen.getAllByText('Brand new')).toHaveLength(2)
+    expect(screen.getByText('Brand new')).toBeTruthy()
     expect(screen.getByText('For sale')).toBeTruthy()
     expect(screen.getByText('Condo')).toBeTruthy()
 
-    expect(screen.getByText('Bedrooms')).toBeTruthy()
-    expect(screen.getByText('Bathrooms')).toBeTruthy()
-    expect(screen.getByText('1 slot')).toBeTruthy()
-    expect(screen.getByText('60 sqm')).toBeTruthy()
+    const details = screen.getByRole('heading', { name: 'Property details' }).nextElementSibling!
+    expect(within(details as HTMLElement).getByText('Bedrooms')).toBeTruthy()
+    expect(within(details as HTMLElement).getByText('2')).toBeTruthy()
+    expect(within(details as HTMLElement).getByText('Bathrooms')).toBeTruthy()
+    expect(within(details as HTMLElement).getByText('1.5')).toBeTruthy()
+    expect(within(details as HTMLElement).getByText('1 slot')).toBeTruthy()
+    expect(within(details as HTMLElement).getByText('60 sqm')).toBeTruthy()
+    expect(within(details as HTMLElement).queryByText('Lot area')).toBeNull()
+    expect(details.querySelectorAll('svg')).toHaveLength(4)
     expect(screen.getByText('Fully furnished')).toBeTruthy()
 
-    expect(screen.getByText(/Line one/).textContent).toContain('Line one\nLine two')
-    expect(screen.getByText('Swimming Pool')).toBeTruthy()
-    expect(screen.getByText('Gym')).toBeTruthy()
+    const description = screen.getByText(/Line one/)
+    expect(description.textContent).toContain('Line one\nLine two')
+    expect(description.className).toContain('max-w-prose')
+    expect(description.className).toContain('whitespace-pre-line')
+
+    const amenities = screen.getByRole('heading', { name: 'Amenities' }).nextElementSibling!
+    expect(within(amenities as HTMLElement).getByText('Swimming Pool')).toBeTruthy()
+    expect(within(amenities as HTMLElement).getByText('Gym')).toBeTruthy()
+    expect(amenities.querySelectorAll('li')).toHaveLength(2)
+    expect(amenities.querySelectorAll('li svg')).toHaveLength(2)
 
     const iframe = document.querySelector('iframe')
     expect(iframe?.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')
@@ -220,6 +232,32 @@ describe('PublicPropertyPage', () => {
     expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
       'Line one Line two',
     )
+  })
+
+  it('shows all five property details and hides empty fields', () => {
+    setProperty(makeProperty({ lot_area_sqm: 120 }))
+    renderPage()
+
+    const details = screen.getByRole('heading', { name: 'Property details' }).nextElementSibling!
+    expect(details.className).toContain('lg:grid-cols-5')
+    expect(within(details as HTMLElement).getByText('Lot area')).toBeTruthy()
+    expect(within(details as HTMLElement).getByText('120 sqm')).toBeTruthy()
+    expect(details.querySelectorAll('svg')).toHaveLength(5)
+    expect(details.lastElementChild?.className).toContain('max-md:col-span-2')
+
+    cleanup()
+    setProperty(
+      makeProperty({
+        bedrooms: null,
+        bathrooms: null,
+        parking_slots: null,
+        floor_area_sqm: null,
+        lot_area_sqm: null,
+      }),
+    )
+    renderPage()
+
+    expect(screen.getByText('No property details provided.')).toBeTruthy()
   })
 
   it('puts the cover first and supports gallery buttons and keyboard arrows', async () => {

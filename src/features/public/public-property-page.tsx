@@ -29,34 +29,116 @@ function locationLine(property: PublicPropertyDetail): string {
   return Array.from(new Set(parts)).join(', ')
 }
 
-type Spec = { label: string; value: string }
+type SpecKind = 'bedrooms' | 'bathrooms' | 'parking' | 'floorArea' | 'lotArea'
+type Spec = { kind: SpecKind; label: string; value: string }
 
 function specsFor(property: PublicPropertyDetail): Spec[] {
-  const condition = conditionLabel(property.property_condition)
-  const furnishing = property.furnishing ? FURNISHING_LABELS[property.furnishing] : null
   const specs: Array<Spec | null> = [
     property.bedrooms != null
-      ? { label: 'Bedrooms', value: String(property.bedrooms) }
+      ? { kind: 'bedrooms', label: 'Bedrooms', value: String(property.bedrooms) }
       : null,
     property.bathrooms != null
-      ? { label: 'Bathrooms', value: String(property.bathrooms) }
+      ? { kind: 'bathrooms', label: 'Bathrooms', value: String(property.bathrooms) }
       : null,
     property.parking_slots != null
       ? {
+          kind: 'parking',
           label: 'Parking',
           value: `${property.parking_slots} ${property.parking_slots === 1 ? 'slot' : 'slots'}`,
         }
       : null,
     property.floor_area_sqm != null
-      ? { label: 'Floor area', value: `${numberFormatter.format(property.floor_area_sqm)} sqm` }
+      ? {
+          kind: 'floorArea',
+          label: 'Floor area',
+          value: `${numberFormatter.format(property.floor_area_sqm)} sqm`,
+        }
       : null,
     property.lot_area_sqm != null
-      ? { label: 'Lot area', value: `${numberFormatter.format(property.lot_area_sqm)} sqm` }
+      ? {
+          kind: 'lotArea',
+          label: 'Lot area',
+          value: `${numberFormatter.format(property.lot_area_sqm)} sqm`,
+        }
       : null,
-    furnishing ? { label: 'Furnishing', value: furnishing } : null,
-    condition ? { label: 'Condition', value: condition } : null,
   ]
   return specs.filter((spec): spec is Spec => spec !== null)
+}
+
+function specGridClass(count: number): string {
+  if (count <= 1) return 'grid-cols-1'
+  if (count === 2) return 'grid-cols-2'
+  if (count === 3) return 'grid-cols-2 md:grid-cols-3'
+  if (count === 4) return 'grid-cols-2 md:grid-cols-4'
+  return 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
+}
+
+function SpecIcon({ kind }: { kind: SpecKind }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="h-4 w-4"
+    >
+      {kind === 'bedrooms' ? (
+        <>
+          <path d="M2 4v16" />
+          <path d="M2 8h18a2 2 0 0 1 2 2v10" />
+          <path d="M2 17h20" />
+          <path d="M6 8v9" />
+        </>
+      ) : null}
+      {kind === 'bathrooms' ? (
+        <>
+          <path d="M4 12h16v2a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-2Z" />
+          <path d="M6 12V5a2 2 0 0 1 4 0v1" />
+          <path d="M8 19v2M16 19v2" />
+        </>
+      ) : null}
+      {kind === 'parking' ? (
+        <>
+          <path d="M5 17h14" />
+          <path d="M6 17l1.5-5.5h9L18 17" />
+          <path d="M4 17v2h3v-2M17 17v2h3v-2" />
+          <path d="M8 14h8" />
+        </>
+      ) : null}
+      {kind === 'floorArea' ? (
+        <>
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <path d="M4 10h16M10 4v16" />
+        </>
+      ) : null}
+      {kind === 'lotArea' ? (
+        <>
+          <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z" />
+          <path d="M9 3v15M15 6v15" />
+        </>
+      ) : null}
+    </svg>
+  )
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="h-3.5 w-3.5 shrink-0 text-brand-green-dark"
+    >
+      <path d="m5 12 4 4L19 6" />
+    </svg>
+  )
 }
 
 function backTarget(state: unknown): string {
@@ -271,6 +353,11 @@ export function PublicPropertyPage() {
                 {PROPERTY_TYPE_LABELS[property.property_type]}
               </span>
             ) : null}
+            {property.furnishing ? (
+              <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700">
+                {FURNISHING_LABELS[property.furnishing]}
+              </span>
+            ) : null}
           </div>
         </header>
 
@@ -281,13 +368,25 @@ export function PublicPropertyPage() {
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-slate-900">Property details</h2>
               {specs.length > 0 ? (
-                <dl className="grid grid-cols-2 gap-4 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3">
-                  {specs.map((spec) => (
-                    <div key={spec.label}>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                <dl
+                  className={`grid gap-3 rounded-lg border border-slate-200 bg-white p-4 ${specGridClass(specs.length)}`}
+                >
+                  {specs.map((spec, index) => (
+                    <div
+                      key={spec.kind}
+                      className={
+                        specs.length > 1 && specs.length % 2 === 1 && index === specs.length - 1
+                          ? 'max-md:col-span-2'
+                          : undefined
+                      }
+                    >
+                      <dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+                        <span className="text-brand-green-dark">
+                          <SpecIcon kind={spec.kind} />
+                        </span>
                         {spec.label}
                       </dt>
-                      <dd className="mt-1 text-sm font-medium text-slate-900">{spec.value}</dd>
+                      <dd className="mt-1 text-xl font-semibold text-slate-900">{spec.value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -299,7 +398,7 @@ export function PublicPropertyPage() {
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-slate-900">Description</h2>
               {property.description?.trim() ? (
-                <p className="whitespace-pre-line break-words text-slate-700">
+                <p className="max-w-prose whitespace-pre-line break-words text-slate-700">
                   {property.description}
                 </p>
               ) : (
@@ -310,10 +409,13 @@ export function PublicPropertyPage() {
             {amenities.length > 0 ? (
               <section className="space-y-3">
                 <h2 className="text-lg font-semibold text-slate-900">Amenities</h2>
-                <ul className="grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
+                <ul className="flex flex-wrap gap-2 text-sm text-slate-700">
                   {amenities.map((key) => (
-                    <li key={key} className="flex items-center gap-2">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                    <li
+                      key={key}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1"
+                    >
+                      <CheckIcon />
                       {amenityLabel(key as AmenityKey)}
                     </li>
                   ))}
