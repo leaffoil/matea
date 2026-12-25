@@ -270,9 +270,16 @@ export function PublicHomePage() {
           <div className="max-w-2xl space-y-3">
             <h1
               id="home-heading"
-              className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl"
+              className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl"
             >
-              Matea
+              <img
+                src="/matea-logo.png"
+                alt=""
+                width={278}
+                height={256}
+                className="h-9 w-auto shrink-0 sm:h-10"
+              />
+              <span>Matea</span>
             </h1>
             <p className="text-base text-slate-600 sm:text-lg">{HOME_VALUE_LINE}</p>
           </div>

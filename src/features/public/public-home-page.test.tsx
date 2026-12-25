@@ -185,6 +185,18 @@ describe('PublicHomePage', () => {
     expect(screen.getByRole('main').className).toContain('safe-area-inset-top')
   })
 
+  it('shows the decorative logo beside the home heading', () => {
+    renderPage()
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'Matea' })
+    const logo = heading.querySelector('img')
+    expect(logo?.getAttribute('src')).toBe('/matea-logo.png')
+    expect(logo?.getAttribute('alt')).toBe('')
+    expect(logo?.getAttribute('width')).toBe('278')
+    expect(logo?.getAttribute('height')).toBe('256')
+    expect(heading.textContent).toBe('Matea')
+  })
+
   it('renders featured listings with the featured heading', () => {
     setListings({
       data: {
