@@ -264,7 +264,7 @@ export function PublicHomePage() {
   }, [])
 
   return (
-    <PublicLayout>
+    <PublicLayout hideHeader>
       <div className="space-y-10 py-2 sm:space-y-12">
         <section aria-labelledby="home-heading" className="space-y-5">
           <div className="max-w-2xl space-y-3">

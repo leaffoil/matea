@@ -119,6 +119,17 @@ afterEach(() => {
 })
 
 describe('PublicListingPage', () => {
+  it('keeps the public header and its browse link on non-home pages', () => {
+    setPropertiesResult({ data: makeResult([]) })
+    renderPage()
+
+    const header = screen.getByRole('banner')
+    expect(
+      within(header).getByRole('link', { name: 'Browse properties' }).getAttribute('href'),
+    ).toBe('/properties')
+    expect(within(header).getByRole('link', { name: 'Matea' }).getAttribute('href')).toBe('/')
+  })
+
   it('renders property cards with prices, badges and links from mocked data', async () => {
     const recent = new Date().toISOString()
     setPropertiesResult({

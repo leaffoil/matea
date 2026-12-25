@@ -172,6 +172,17 @@ describe('PublicHomePage', () => {
     ).toBe('/privacy')
   })
 
+  it('omits the public header on the home page while keeping one main and one h1', () => {
+    renderPage()
+
+    expect(screen.queryByRole('banner')).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Primary' })).toBeNull()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('contentinfo')).toBeTruthy()
+    expect(screen.getByRole('main').className).toContain('safe-area-inset-top')
+  })
+
   it('renders featured listings with the featured heading', () => {
     setListings({
       data: {
@@ -230,6 +241,14 @@ describe('PublicHomePage', () => {
 
     expect(screen.getByText('No properties are listed right now.')).toBeTruthy()
     expect(screen.queryByRole('link', { name: /Featured Home/ })).toBeNull()
+    expect(screen.getByRole('link', { name: 'View all properties' }).getAttribute('href')).toBe(
+      '/properties',
+    )
+    expect(
+      within(screen.getByRole('contentinfo'))
+        .getByRole('link', { name: 'Browse properties' })
+        .getAttribute('href'),
+    ).toBe('/properties')
   })
 
   it('renders only the agent contact buttons that are configured', () => {
