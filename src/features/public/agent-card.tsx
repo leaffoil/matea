@@ -5,8 +5,8 @@ import { useSignedImageUrl } from '@/features/properties/media/use-signed-image'
 
 const linkClass =
   'rounded-md border border-slate-300 bg-white px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
-const primaryLinkClass =
-  'rounded-md border border-brand-green-dark bg-brand-green-dark px-3 py-2 text-center text-sm font-medium text-white hover:border-brand-green-darker hover:bg-brand-green-darker focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+const facebookLinkClass =
+  'inline-flex items-center justify-center gap-1.5 rounded-md border border-brand-facebook bg-brand-facebook px-3 py-2 text-center text-sm font-medium text-white hover:border-brand-facebook-dark hover:bg-brand-facebook-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const detailLinkClass =
   'flex min-w-0 items-start gap-2 rounded-md text-sm text-slate-700 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const iconClass = 'mt-0.5 h-4 w-4 shrink-0'
@@ -82,7 +82,7 @@ export function AgentCard({
   const email = mailtoHref(agent.email)
   const emailAddress = agent.email?.trim()
   const facebook = facebookHref(agent.facebook_url)
-  const hasButtons = Boolean(phone || whatsapp || messenger || email || facebook)
+  const hasButtons = Boolean(whatsapp || messenger || facebook)
   const photoSrc =
     agent.photo_path && photoUrl && failedPhotoUrl !== photoUrl ? photoUrl : null
 
@@ -132,9 +132,15 @@ export function AgentCard({
 
           {hasButtons ? (
             <div className="grid grid-cols-2 gap-2">
-              {phone ? (
-                <a href={phone} className={primaryLinkClass}>
-                  Call
+              {facebook ? (
+                <a
+                  href={facebook}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={facebookLinkClass}
+                >
+                  <FacebookIcon />
+                  Facebook
                 </a>
               ) : null}
               {whatsapp ? (
@@ -155,22 +161,6 @@ export function AgentCard({
                   className={linkClass}
                 >
                   Messenger
-                </a>
-              ) : null}
-              {email ? (
-                <a href={email} className={linkClass}>
-                  Email
-                </a>
-              ) : null}
-              {facebook ? (
-                <a
-                  href={facebook}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`inline-flex items-center justify-center gap-1.5 ${linkClass}`}
-                >
-                  <FacebookIcon />
-                  Facebook
                 </a>
               ) : null}
             </div>

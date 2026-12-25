@@ -47,7 +47,7 @@ export function facebookHref(url: string | null | undefined): string | null {
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null
     const host = parsed.hostname.toLowerCase()
     if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return null
-    return parsed.toString()
+    return value
   } catch {
     return null
   }

@@ -197,17 +197,13 @@ describe('PublicPropertyPage', () => {
     expect(screen.getByRole('link', { name: 'agent@example.com' }).getAttribute('href')).toBe(
       'mailto:agent@example.com',
     )
-    expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe(
-      'tel:+639171234567',
-    )
+    expect(screen.queryByRole('link', { name: 'Call' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Email' })).toBeNull()
     expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe(
       'https://wa.me/639171234567',
     )
     expect(screen.getByRole('link', { name: 'Messenger' }).getAttribute('href')).toBe(
       'https://m.me/agent.smith',
-    )
-    expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe(
-      'mailto:agent@example.com',
     )
     const facebook = screen.getByRole('link', { name: 'Facebook' })
     expect(facebook.getAttribute('href')).toBe('https://www.facebook.com/agent.smith')

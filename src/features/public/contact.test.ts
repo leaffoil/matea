@@ -56,6 +56,9 @@ describe('facebookHref', () => {
       'https://www.facebook.com/agent',
     )
     expect(facebookHref('https://m.facebook.com/agent')).toBe('https://m.facebook.com/agent')
+    expect(facebookHref('https://www.Facebook.com/agent?ref=Card')).toBe(
+      'https://www.Facebook.com/agent?ref=Card',
+    )
   })
 
   it('rejects empty, insecure and non-facebook URLs', () => {

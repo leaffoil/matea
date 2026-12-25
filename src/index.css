@@ -6,4 +6,7 @@
   --color-brand-green-dark: #00794d;
   --color-brand-green-darker: #006b45;
   --color-brand-navy: #0e1629;
+  /* Facebook button blue with a darker hover state. */
+  --color-brand-facebook: #166FE5;
+  --color-brand-facebook-dark: #1259B8;
 }

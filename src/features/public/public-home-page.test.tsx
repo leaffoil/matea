@@ -239,20 +239,24 @@ describe('PublicHomePage', () => {
         email: 'agent@example.com',
         whatsapp: null,
         messenger_username: null,
+        facebook_url: null,
       }),
     )
     renderPage()
 
     expect(screen.getByRole('heading', { name: 'Agent' })).toBeTruthy()
     expect(screen.getByText('Agent Smith')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: '09171234567' }).getAttribute('href')).toBe(
       'tel:+639171234567',
     )
-    expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'agent@example.com' }).getAttribute('href')).toBe(
       'mailto:agent@example.com',
     )
+    expect(screen.queryByRole('link', { name: 'Call' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Email' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Messenger' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Facebook' })).toBeNull()
   })
 
   it('keeps the name card when the agent has no configured contacts', () => {
@@ -270,15 +274,14 @@ describe('PublicHomePage', () => {
 
     expect(screen.getByText('Agent Smith')).toBeTruthy()
     expect(screen.getByText('A')).toBeTruthy()
-    expect(screen.queryByRole('link', { name: 'Call' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'WhatsApp' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Messenger' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Email' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Facebook' })).toBeNull()
   })
 
-  it('shows linked phone and email details with icons and keeps the contact buttons', () => {
-    setAgent(makeAgent({ facebook_url: 'https://www.facebook.com/agent.smith' }))
+  it('shows linked phone and email details and a solid Facebook button', () => {
+    const facebookUrl = 'https://www.facebook.com/agent.smith?ref=card'
+    setAgent(makeAgent({ facebook_url: facebookUrl }))
     renderPage()
 
     const phoneLink = screen.getByRole('link', { name: '09171234567' })
@@ -289,18 +292,28 @@ describe('PublicHomePage', () => {
     expect(emailLink.getAttribute('href')).toBe('mailto:agent@example.com')
     expect(emailLink.querySelector('svg')).toBeTruthy()
 
-    expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe(
-      'tel:+639171234567',
-    )
-    expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toBe(
-      'mailto:agent@example.com',
-    )
+    expect(screen.queryByRole('link', { name: 'Call' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Email' })).toBeNull()
 
     const facebook = screen.getByRole('link', { name: 'Facebook' })
-    expect(facebook.getAttribute('href')).toBe('https://www.facebook.com/agent.smith')
+    expect(facebook.getAttribute('href')).toBe(facebookUrl)
     expect(facebook.getAttribute('target')).toBe('_blank')
     expect(facebook.getAttribute('rel')).toBe('noopener noreferrer')
     expect(facebook.querySelector('svg')).toBeTruthy()
+    expect(facebook.className).toContain('bg-brand-facebook')
+    expect(facebook.className).toContain('text-white')
+  })
+
+  it('keeps WhatsApp and Messenger buttons when configured', () => {
+    setAgent(makeAgent({ facebook_url: null }))
+    renderPage()
+
+    expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe(
+      'https://wa.me/639171234567',
+    )
+    expect(screen.getByRole('link', { name: 'Messenger' }).getAttribute('href')).toBe(
+      'https://m.me/agent.smith',
+    )
   })
 
   it.each([
