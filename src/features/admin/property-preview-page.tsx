@@ -6,6 +6,7 @@ import { canPreviewProperty, useProperty } from '@/features/properties/api'
 import { useImages } from '@/features/properties/media/api'
 import { useSignedImageUrls } from '@/features/properties/media/use-signed-image'
 import { formatPrice } from '@/features/properties/utils/format'
+import { youtubeEmbedUrl } from '@/features/public/youtube'
 import { AdminLayout } from './admin-layout'
 import { PropertyNotFound } from './property-not-found'
 
@@ -79,6 +80,8 @@ export function PropertyPreviewPage() {
 
   const data = property.data
   const images = imagesQuery.data ?? []
+  const youtubeId = data.youtube_video_id?.trim() ?? ''
+  const youtubeUrl = youtubeEmbedUrl(youtubeId)
   const location = [data.area_name, data.barangay, data.city, data.province]
     .filter(Boolean)
     .join(', ')
@@ -218,11 +221,19 @@ export function PropertyPreviewPage() {
           </section>
         ) : null}
 
-        {data.youtube_video_id ? (
+        {youtubeUrl ? (
           <section className="space-y-2">
             <h2 className="text-lg font-semibold text-slate-900">Video</h2>
+            <iframe
+              src={youtubeUrl}
+              title={`${data.title} video`}
+              loading="lazy"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              className="aspect-video w-full rounded-lg border border-slate-200"
+            />
             <a
-              href={`https://www.youtube.com/watch?v=${data.youtube_video_id}`}
+              href={`https://www.youtube.com/watch?v=${youtubeId}`}
               target="_blank"
               rel="noreferrer"
               className="text-sm font-medium text-blue-700 underline"
