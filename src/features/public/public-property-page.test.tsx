@@ -164,6 +164,17 @@ describe('PublicPropertyPage', () => {
     expect(document.title).toBe('Listing not available | Matea')
   })
 
+  it('shows the shared header logo on a property detail page', () => {
+    renderPage()
+
+    const brandLink = screen.getByRole('link', { name: 'Matea' })
+    expect(brandLink.getAttribute('href')).toBe('/')
+
+    const logo = brandLink.querySelector('img')
+    expect(logo?.getAttribute('src')).toBe('/matea-logo.png')
+    expect(logo?.getAttribute('alt')).toBe('')
+  })
+
   it('renders the listing, gallery, specs, description, amenities, video and agent', async () => {
     renderPage()
 

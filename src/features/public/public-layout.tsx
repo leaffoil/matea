@@ -16,8 +16,18 @@ export function PublicLayout({
       {hideHeader ? null : (
         <header className="border-b border-slate-200 bg-white">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-            <Link to="/" className={`rounded-md text-lg font-semibold text-slate-900 ${focusClass}`}>
-              Matea
+            <Link
+              to="/"
+              className={`inline-flex items-center gap-2 rounded-md text-lg font-semibold text-slate-900 ${focusClass}`}
+            >
+              <img
+                src="/matea-logo.png"
+                alt=""
+                width={278}
+                height={256}
+                className="h-8 w-auto shrink-0"
+              />
+              <span>Matea</span>
             </Link>
             <nav aria-label="Primary">
               <NavLink

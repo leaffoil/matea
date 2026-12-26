@@ -127,7 +127,17 @@ describe('PublicListingPage', () => {
     expect(
       within(header).getByRole('link', { name: 'Browse properties' }).getAttribute('href'),
     ).toBe('/properties')
-    expect(within(header).getByRole('link', { name: 'Matea' }).getAttribute('href')).toBe('/')
+    const brandLink = within(header).getByRole('link', { name: 'Matea' })
+    expect(brandLink.getAttribute('href')).toBe('/')
+    expect(brandLink.className).toContain('gap-2')
+
+    const logo = brandLink.querySelector('img')
+    expect(logo?.getAttribute('src')).toBe('/matea-logo.png')
+    expect(logo?.getAttribute('alt')).toBe('')
+    expect(logo?.getAttribute('width')).toBe('278')
+    expect(logo?.getAttribute('height')).toBe('256')
+    expect(logo?.className).toContain('h-8')
+    expect(logo?.className).toContain('w-auto')
   })
 
   it('renders property cards with prices, badges and links from mocked data', async () => {
