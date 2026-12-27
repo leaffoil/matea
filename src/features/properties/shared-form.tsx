@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { youtubeEmbedUrl } from '@/features/public/youtube'
 import { AMENITY_KEYS, amenityLabel } from './amenities'
 import {
   propertySchema,
@@ -8,8 +9,10 @@ import {
   type PropertyFormInput,
   type PropertyFormValues,
 } from './schema'
-import { PUBLISH_INCOMPLETE_MESSAGE, SAVE_ERROR_MESSAGE } from './errors'
+import { PUBLISH_INCOMPLETE_MESSAGE, SAVE_ERROR_MESSAGE, VIDEO_SAVE_ERROR_MESSAGE } from './errors'
 import { maybeWarnHouseLot } from './utils/location-warning'
+import { extractYoutubeId } from './utils/youtube'
+import type { SavedPropertyRow } from './api'
 
 const inputClass =
   'mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none'
@@ -23,12 +26,23 @@ function toNullableNumber(value: unknown) {
 
 type SharedFormProps = {
   defaultValues?: Partial<PropertyFormInput>
-  onSave: (values: PropertyFormValues) => Promise<void>
+  onSave: (values: PropertyFormValues) => Promise<SavedPropertyRow>
+  onSaved?: (saved: SavedPropertyRow, videoId: string | null) => void
+  onSaveMismatch?: (saved: SavedPropertyRow, videoId: string | null) => void
+  onFieldChange?: () => void
   onCancel?: () => void
   saveLabel?: string
 }
 
-export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: SharedFormProps) {
+export function SharedForm({
+  defaultValues,
+  onSave,
+  onSaved,
+  onSaveMismatch,
+  onFieldChange,
+  onCancel,
+  saveLabel,
+}: SharedFormProps) {
   const {
     register,
     handleSubmit,
@@ -47,6 +61,10 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
   })
 
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveMessage, setSaveMessage] = useState<string | null>(null)
+  const [savedVideoId, setSavedVideoId] = useState<string | null>(() =>
+    extractYoutubeId(defaultValues?.youtube_video_id ?? ''),
+  )
 
   const listingType = useWatch({ control, name: 'listing_type' })
   const status = useWatch({ control, name: 'status' }) ?? 'draft'
@@ -55,6 +73,12 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
   const description = useWatch({ control, name: 'description' })
   const price = useWatch({ control, name: 'price' })
   const amenities = useWatch({ control, name: 'amenities' }) ?? []
+  const youtubeValue = useWatch({ control, name: 'youtube_video_id' })
+  const youtubeText = typeof youtubeValue === 'string' ? youtubeValue.trim() : ''
+  const youtubeId = extractYoutubeId(youtubeText)
+  const youtubeEmbed = youtubeId ? youtubeEmbedUrl(youtubeId) : null
+  const youtubeInvalid = youtubeText !== '' && !youtubeEmbed
+  const isSavedVideo = youtubeId !== null && youtubeId === savedVideoId
 
   // Sale listings never carry a price period.
   useEffect(() => {
@@ -73,9 +97,28 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
 
   const onSubmit = handleSubmit(async (values) => {
     setSaveError(null)
+    setSaveMessage(null)
+    const expectedVideoId = values.youtube_video_id
+      ? extractYoutubeId(values.youtube_video_id)
+      : null
 
     try {
-      await onSave(values)
+      const saved = await onSave(values)
+      if (!saved) {
+        setSaveError(SAVE_ERROR_MESSAGE)
+        return
+      }
+      if (saved.youtube_video_id !== expectedVideoId) {
+        setSaveError(VIDEO_SAVE_ERROR_MESSAGE)
+        onSaveMismatch?.(saved, expectedVideoId)
+        return
+      }
+      const previousVideoId = savedVideoId
+      setSavedVideoId(expectedVideoId)
+      setSaveMessage(
+        expectedVideoId ? 'Video saved' : previousVideoId ? 'Video removed' : 'Changes saved',
+      )
+      onSaved?.(saved, expectedVideoId)
     } catch (error) {
       // Never surface raw errors, form data, or session details.
       setSaveError(
@@ -86,8 +129,20 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
     }
   })
 
+  const handleFieldChange = () => {
+    setSaveMessage(null)
+    onFieldChange?.()
+  }
+
+  const youtubeField = register('youtube_video_id')
+
   return (
-    <form onSubmit={(event) => void onSubmit(event)} className="space-y-8" noValidate>
+    <form
+      onSubmit={(event) => void onSubmit(event)}
+      onChange={handleFieldChange}
+      className="space-y-8"
+      noValidate
+    >
       <section className="space-y-4">
         <h2 className="text-lg font-semibold text-slate-900">Basics</h2>
 
@@ -418,13 +473,68 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
           <label htmlFor="youtube_video_id" className={labelClass}>
             YouTube link or video ID
           </label>
-          <input id="youtube_video_id" className={inputClass} {...register('youtube_video_id')} />
-          {errors.youtube_video_id ? (
-            <p className="mt-1 text-sm text-red-600">{errors.youtube_video_id.message}</p>
+          <input
+            id="youtube_video_id"
+            className={inputClass}
+            aria-invalid={youtubeInvalid || undefined}
+            aria-describedby={
+              youtubeInvalid
+                ? 'youtube-video-error youtube-video-help'
+                : youtubeEmbed
+                  ? 'youtube-video-status youtube-video-help'
+                  : 'youtube-video-help'
+            }
+            {...youtubeField}
+          />
+          {youtubeInvalid ? (
+            <p id="youtube-video-error" role="alert" className="mt-1 text-sm text-red-600">
+              This doesn't look like a YouTube link
+            </p>
           ) : null}
-          <p className="mt-1 text-xs text-slate-500">
-            Paste the full YouTube link. You can also paste the 11-character video ID.
-          </p>
+          {youtubeEmbed ? (
+            <div className="mt-3 space-y-2">
+              <p
+                id="youtube-video-status"
+                role="status"
+                aria-live="polite"
+                className="flex flex-wrap items-center gap-2 text-sm text-slate-700"
+              >
+                <span className="font-medium text-emerald-700">Video link recognized</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                    isSavedVideo ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {isSavedVideo ? 'Saved' : 'Not saved yet'}
+                </span>
+              </p>
+              <iframe
+                src={youtubeEmbed}
+                title="Video preview"
+                loading="lazy"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="aspect-video w-full rounded-lg border border-slate-200"
+              />
+            </div>
+          ) : null}
+          <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
+            <p id="youtube-video-help" className="text-xs text-slate-500">
+              Paste the full YouTube link. You can also paste the 11-character video ID.
+            </p>
+            {youtubeText ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setValue('youtube_video_id', '', { shouldDirty: true, shouldValidate: true })
+                  handleFieldChange()
+                }}
+                className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Remove video
+              </button>
+            ) : null}
+          </div>
         </div>
       </section>
 
@@ -435,8 +545,20 @@ export function SharedForm({ defaultValues, onSave, onCancel, saveLabel }: Share
       ) : null}
 
       {saveError ? (
-        <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p
+          role="alert"
+          className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
           {saveError}
+        </p>
+      ) : null}
+
+      {saveMessage ? (
+        <p
+          role="status"
+          className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+        >
+          {saveMessage}
         </p>
       ) : null}
 

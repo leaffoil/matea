@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useCurrentAgent } from '@/features/auth/use-current-agent'
 import { useCreateProperty } from '@/features/properties/api'
+import { SAVE_ERROR_MESSAGE, VIDEO_SAVE_ERROR_MESSAGE } from '@/features/properties/errors'
 import { SharedForm } from '@/features/properties/shared-form'
 
 export function CreatePropertyPage() {
@@ -38,9 +39,19 @@ export function CreatePropertyPage() {
         saveLabel="Save property"
         onSave={async (values) => {
           const created = await createProperty.mutateAsync(values)
-          if (!created) throw new Error("Couldn't save. Check your connection and try again.")
-          navigate(`/admin/properties/${created.id}/edit?new=1`)
+          if (!created) throw new Error(SAVE_ERROR_MESSAGE)
+          return created
         }}
+        onSaved={(saved, videoId) =>
+          navigate(`/admin/properties/${saved.id}/edit?new=1`, {
+            state: { videoSaved: videoId !== null },
+          })
+        }
+        onSaveMismatch={(saved) =>
+          navigate(`/admin/properties/${saved.id}/edit?new=1`, {
+            state: { videoError: VIDEO_SAVE_ERROR_MESSAGE },
+          })
+        }
         onCancel={() => navigate('/admin/properties')}
       />
     </section>

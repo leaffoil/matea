@@ -19,6 +19,7 @@ type PropertyInsert = Database['public']['Tables']['properties']['Insert']
 
 const LIST_COLUMNS =
   'id,title,slug,status,listing_type,property_type,price,price_period,city,area_name,updated_at'
+const SAVE_RETURNING_COLUMNS = `${LIST_COLUMNS},youtube_video_id`
 
 export const DETAIL_COLUMNS =
   'id,agent_id,title,slug,status,listing_type,property_type,price,price_period,furnishing,property_condition,description,bedrooms,bathrooms,parking_slots,floor_area_sqm,lot_area_sqm,province,city,barangay,area_name,latitude,longitude,amenities,youtube_video_id,updated_at'
@@ -41,6 +42,8 @@ export type PropertyListItem = Pick<
   | 'area_name'
   | 'updated_at'
 >
+
+export type SavedPropertyRow = Pick<PropertyRow, 'id' | 'youtube_video_id'>
 
 export type PropertyDetail = Pick<
   PropertyRow,
@@ -159,7 +162,7 @@ export function useCreateProperty(agentId: string | undefined) {
       let { data, error } = await supabase
         .from('properties')
         .insert(buildInsert())
-        .select(LIST_COLUMNS)
+        .select(SAVE_RETURNING_COLUMNS)
         .single()
 
       // Duplicate slug: retry once with a fresh random suffix.
@@ -167,12 +170,12 @@ export function useCreateProperty(agentId: string | undefined) {
         ;({ data, error } = await supabase
           .from('properties')
           .insert(buildInsert())
-          .select(LIST_COLUMNS)
+          .select(SAVE_RETURNING_COLUMNS)
           .single())
       }
 
       if (error) throw new Error(propertyErrorMessage(error, SAVE_ERROR_MESSAGE))
-      return data
+      return data as SavedPropertyRow
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['properties'] })
@@ -192,11 +195,11 @@ export function useUpdateProperty(id: string | undefined) {
         .from('properties')
         .update(toRowPayload(values))
         .eq('id', id)
-        .select(LIST_COLUMNS)
+        .select(SAVE_RETURNING_COLUMNS)
         .single()
       if (error) throw new Error(propertyErrorMessage(error, SAVE_ERROR_MESSAGE))
 
-      return data
+      return data as SavedPropertyRow
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['properties'] })
@@ -292,8 +295,7 @@ export async function removePropertyPhotos(
 }
 
 export type DeletePropertyResult =
-  | { status: 'deleted' }
-  | { status: 'cleanup-failed'; listingId: string; remainingPaths: string[] }
+  { status: 'deleted' } | { status: 'cleanup-failed'; listingId: string; remainingPaths: string[] }
 
 export async function deleteProperty(input: {
   id: string
@@ -316,11 +318,7 @@ export async function deleteProperty(input: {
   }
 
   const paths = Array.from(new Set([...storedPaths, ...folderPaths]))
-  const { data, error } = await supabase
-    .from('properties')
-    .delete()
-    .eq('id', input.id)
-    .select('id')
+  const { data, error } = await supabase.from('properties').delete().eq('id', input.id).select('id')
   if (error) throw new Error(DELETE_ERROR)
   if (!data || data.length !== 1) throw new Error(DELETE_STATUS_ERROR)
 

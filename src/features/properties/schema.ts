@@ -152,7 +152,7 @@ export const propertySchema = z
     }
 
     // A non-empty YouTube field must resolve to a video ID.
-    if (data.youtube_video_id && !extractYoutubeId(data.youtube_video_id)) {
+    if (data.youtube_video_id?.trim() && !extractYoutubeId(data.youtube_video_id)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Enter a valid YouTube link or 11-character video ID.',

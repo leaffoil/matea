@@ -1,4 +1,5 @@
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PhotosSection } from '@/features/properties/media/photos-section'
 import type { PropertyDetail, PropertyStatus } from '@/features/properties/api'
 import { useProperty, useSetPropertyStatus, useUpdateProperty } from '@/features/properties/api'
@@ -39,7 +40,13 @@ export function EditPropertyPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const location = useLocation()
   const isNew = searchParams.get('new') === '1'
+  const routeState = location.state as { videoSaved?: boolean; videoError?: string } | null
+  const [videoSaved, setVideoSaved] = useState(Boolean(routeState?.videoSaved))
+  const [videoError, setVideoError] = useState<string | null>(
+    typeof routeState?.videoError === 'string' ? routeState.videoError : null,
+  )
   const property = useProperty(id)
   const updateProperty = useUpdateProperty(id)
   const setStatus = useSetPropertyStatus()
@@ -136,17 +143,45 @@ export function EditPropertyPage() {
         </p>
       ) : null}
       {isNew ? (
-        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <p
+          role="status"
+          className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+        >
           Listing saved. Add photos below.
+        </p>
+      ) : null}
+      {videoSaved ? (
+        <p
+          role="status"
+          className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+        >
+          Video saved
+        </p>
+      ) : null}
+      {videoError ? (
+        <p
+          role="alert"
+          className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          {videoError}
         </p>
       ) : null}
       <SharedForm
         key={property.data.id}
         defaultValues={toFormValues(property.data)}
         saveLabel="Save changes"
-        onSave={async (values) => {
-          await updateProperty.mutateAsync(values)
-          navigate('/admin/properties')
+        onSave={async (values) => updateProperty.mutateAsync(values)}
+        onSaved={() => {
+          setVideoSaved(false)
+          setVideoError(null)
+        }}
+        onSaveMismatch={() => {
+          setVideoSaved(false)
+          setVideoError(null)
+        }}
+        onFieldChange={() => {
+          setVideoSaved(false)
+          setVideoError(null)
         }}
         onCancel={() => navigate('/admin/properties')}
       />
