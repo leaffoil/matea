@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { AMENITY_KEYS } from './amenities'
 import { extractYoutubeId } from './utils/youtube'
 import { PHILIPPINES_BOUNDS } from './utils/location-warning'
 
@@ -75,7 +74,7 @@ export const propertySchema = z
     area_name: z.string().optional().nullable(),
     latitude: z.number().optional().nullable(),
     longitude: z.number().optional().nullable(),
-    amenities: z.array(z.enum(AMENITY_KEYS)).optional(),
+    amenities: z.array(z.string().min(1)).optional(),
     youtube_video_id: z.string().optional().nullable(),
     slug: z.string().optional(),
   })

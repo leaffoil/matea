@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { youtubeEmbedUrl } from '@/features/public/youtube'
-import { AMENITY_KEYS, amenityLabel } from './amenities'
+import { AMENITY_KEYS, amenityLabel, isAmenityKey } from './amenities'
 import {
   propertySchema,
   maybePublishWarning,
@@ -22,6 +22,17 @@ function toNullableNumber(value: unknown) {
   if (value === '' || value === null || value === undefined) return null
   const parsed = Number(value)
   return Number.isNaN(parsed) ? null : parsed
+}
+
+function findErrorMessage(value: unknown): string | null {
+  if (!value || typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+  if (typeof record.message === 'string' && record.message) return record.message
+  for (const nested of Object.values(record)) {
+    const message = findErrorMessage(nested)
+    if (message) return message
+  }
+  return null
 }
 
 type SharedFormProps = {
@@ -62,6 +73,7 @@ export function SharedForm({
 
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
+  const [validationError, setValidationError] = useState<string | null>(null)
   const [savedVideoId, setSavedVideoId] = useState<string | null>(() =>
     extractYoutubeId(defaultValues?.youtube_video_id ?? ''),
   )
@@ -79,6 +91,7 @@ export function SharedForm({
   const youtubeEmbed = youtubeId ? youtubeEmbedUrl(youtubeId) : null
   const youtubeInvalid = youtubeText !== '' && !youtubeEmbed
   const isSavedVideo = youtubeId !== null && youtubeId === savedVideoId
+  const unknownAmenities = amenities.filter((amenity) => !isAmenityKey(amenity))
 
   // Sale listings never carry a price period.
   useEffect(() => {
@@ -95,42 +108,63 @@ export function SharedForm({
     setValue('amenities', next, { shouldDirty: true })
   }
 
-  const onSubmit = handleSubmit(async (values) => {
-    setSaveError(null)
-    setSaveMessage(null)
-    const expectedVideoId = values.youtube_video_id
-      ? extractYoutubeId(values.youtube_video_id)
-      : null
+  const removeUnknownAmenity = (amenity: string) => {
+    setValue(
+      'amenities',
+      amenities.filter((item) => item !== amenity),
+      { shouldDirty: true },
+    )
+    handleFieldChange()
+  }
 
-    try {
-      const saved = await onSave(values)
-      if (!saved) {
-        setSaveError(SAVE_ERROR_MESSAGE)
-        return
+  const onSubmit = handleSubmit(
+    async (values) => {
+      setSaveError(null)
+      setSaveMessage(null)
+      setValidationError(null)
+      const expectedVideoId = values.youtube_video_id
+        ? extractYoutubeId(values.youtube_video_id)
+        : null
+
+      try {
+        const saved = await onSave(values)
+        if (!saved) {
+          setSaveError(SAVE_ERROR_MESSAGE)
+          return
+        }
+        if (saved.youtube_video_id !== expectedVideoId) {
+          setSaveError(VIDEO_SAVE_ERROR_MESSAGE)
+          onSaveMismatch?.(saved, expectedVideoId)
+          return
+        }
+        const previousVideoId = savedVideoId
+        setSavedVideoId(expectedVideoId)
+        setSaveMessage(
+          expectedVideoId ? 'Video saved' : previousVideoId ? 'Video removed' : 'Changes saved',
+        )
+        onSaved?.(saved, expectedVideoId)
+      } catch (error) {
+        // Never surface raw errors, form data, or session details.
+        setSaveError(
+          error instanceof Error && error.message === PUBLISH_INCOMPLETE_MESSAGE
+            ? PUBLISH_INCOMPLETE_MESSAGE
+            : SAVE_ERROR_MESSAGE,
+        )
       }
-      if (saved.youtube_video_id !== expectedVideoId) {
-        setSaveError(VIDEO_SAVE_ERROR_MESSAGE)
-        onSaveMismatch?.(saved, expectedVideoId)
-        return
-      }
-      const previousVideoId = savedVideoId
-      setSavedVideoId(expectedVideoId)
-      setSaveMessage(
-        expectedVideoId ? 'Video saved' : previousVideoId ? 'Video removed' : 'Changes saved',
+    },
+    (formErrors) => {
+      const message = findErrorMessage(formErrors)
+      setValidationError(
+        message
+          ? `Please fix this before saving: ${message}`
+          : 'Please fix the form before saving.',
       )
-      onSaved?.(saved, expectedVideoId)
-    } catch (error) {
-      // Never surface raw errors, form data, or session details.
-      setSaveError(
-        error instanceof Error && error.message === PUBLISH_INCOMPLETE_MESSAGE
-          ? PUBLISH_INCOMPLETE_MESSAGE
-          : SAVE_ERROR_MESSAGE,
-      )
-    }
-  })
+    },
+  )
 
   const handleFieldChange = () => {
     setSaveMessage(null)
+    setValidationError(null)
     onFieldChange?.()
   }
 
@@ -465,6 +499,29 @@ export function SharedForm({
             </label>
           ))}
         </div>
+        {unknownAmenities.length > 0 ? (
+          <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+            <p className="text-xs font-medium text-slate-600">Other saved amenities</p>
+            <ul className="flex flex-wrap gap-2">
+              {unknownAmenities.map((amenity) => (
+                <li
+                  key={amenity}
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700"
+                >
+                  <span>{amenity}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeUnknownAmenity(amenity)}
+                    aria-label={`Remove ${amenity}`}
+                    className="text-xs font-medium text-red-600 hover:text-red-700"
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </section>
 
       <section className="space-y-3">
@@ -559,6 +616,15 @@ export function SharedForm({
           className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
         >
           {saveMessage}
+        </p>
+      ) : null}
+
+      {validationError ? (
+        <p
+          role="alert"
+          className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          {validationError}
         </p>
       ) : null}
 

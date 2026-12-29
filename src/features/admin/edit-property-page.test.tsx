@@ -14,7 +14,7 @@ vi.mock('@/features/properties/media/photos-section', () => ({
 }))
 
 vi.mock('@/features/properties/shared-form', () => ({
-  SharedForm: () => <div>Property form</div>,
+  SharedForm: vi.fn(() => <div>Property form</div>),
 }))
 
 vi.mock('./delete-listing-action', () => ({
@@ -24,16 +24,14 @@ vi.mock('./delete-listing-action', () => ({
 }))
 
 import type { PropertyDetail } from '@/features/properties/api'
-import {
-  useProperty,
-  useSetPropertyStatus,
-  useUpdateProperty,
-} from '@/features/properties/api'
+import { useProperty, useSetPropertyStatus, useUpdateProperty } from '@/features/properties/api'
+import { SharedForm } from '@/features/properties/shared-form'
 import { EditPropertyPage } from './edit-property-page'
 
 const mockProperty = vi.mocked(useProperty)
 const mockUpdateProperty = vi.mocked(useUpdateProperty)
 const mockSetStatus = vi.mocked(useSetPropertyStatus)
+const mockSharedForm = vi.mocked(SharedForm)
 
 const detail: PropertyDetail = {
   id: 'property-1',
@@ -68,6 +66,7 @@ beforeEach(() => {
   mockProperty.mockReset()
   mockUpdateProperty.mockReset()
   mockSetStatus.mockReset()
+  mockSharedForm.mockClear()
   mockProperty.mockReturnValue({
     data: detail,
     isPending: false,
@@ -97,5 +96,43 @@ describe('EditPropertyPage', () => {
     render(<RouterProvider router={router} />)
 
     expect(screen.getByText('Delete action for Sea View House')).toBeTruthy()
+  })
+
+  it('maps known legacy amenities and keeps unrecognized ones when loading the form', () => {
+    mockProperty.mockReturnValue({
+      data: {
+        ...detail,
+        amenities: [
+          'Clubhouse',
+          'Playground',
+          'Swimming pool',
+          'Basketball court',
+          'Green spaces',
+          '24/7 security',
+          'Wide concrete roads',
+          'Underground drainage',
+        ],
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useProperty>)
+    const router = createMemoryRouter(
+      [{ path: '/admin/properties/:id/edit', element: <EditPropertyPage /> }],
+      { initialEntries: ['/admin/properties/property-1/edit'] },
+    )
+    render(<RouterProvider router={router} />)
+
+    const props = mockSharedForm.mock.calls[0]?.[0]
+    expect(props?.defaultValues?.amenities).toEqual([
+      'clubhouse',
+      'playground',
+      'swimming_pool',
+      'Basketball court',
+      'Green spaces',
+      'security_24h',
+      'Wide concrete roads',
+      'Underground drainage',
+    ])
   })
 })

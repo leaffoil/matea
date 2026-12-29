@@ -94,6 +94,21 @@ describe('propertySchema', () => {
     expect(result.success).toBe(true)
   })
 
+  it('accepts canonical keys and unrecognized saved amenities', () => {
+    const result = propertySchema.safeParse(
+      validValues({
+        amenities: [
+          'clubhouse',
+          'Basketball court',
+          'Green spaces',
+          'Wide concrete roads',
+          'Underground drainage',
+        ],
+      }),
+    )
+    expect(result.success).toBe(true)
+  })
+
   // Outside Philippines rejected
   it('outside Philippines is rejected', () => {
     // lat too far north/south

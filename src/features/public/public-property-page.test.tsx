@@ -245,6 +245,21 @@ describe('PublicPropertyPage', () => {
     )
   })
 
+  it('displays canonical amenities and unrecognized legacy amenities', () => {
+    setProperty(
+      makeProperty({
+        amenities: ['swimming_pool', 'Basketball court', 'Green spaces'],
+      }),
+    )
+    renderPage()
+
+    const amenities = screen.getByRole('heading', { name: 'Amenities' }).nextElementSibling!
+    expect(within(amenities as HTMLElement).getByText('Swimming Pool')).toBeTruthy()
+    expect(within(amenities as HTMLElement).getByText('Basketball court')).toBeTruthy()
+    expect(within(amenities as HTMLElement).getByText('Green spaces')).toBeTruthy()
+    expect(amenities.querySelectorAll('li')).toHaveLength(3)
+  })
+
   it('shows all five property details and hides empty fields', () => {
     setProperty(makeProperty({ lot_area_sqm: 120 }))
     renderPage()

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { PhotosSection } from '@/features/properties/media/photos-section'
 import type { PropertyDetail, PropertyStatus } from '@/features/properties/api'
 import { useProperty, useSetPropertyStatus, useUpdateProperty } from '@/features/properties/api'
+import { normalizeAmenitiesForForm } from '@/features/properties/amenities'
 import { SharedForm } from '@/features/properties/shared-form'
 import type { PropertyFormInput } from '@/features/properties/schema'
 import { PUBLISH_INCOMPLETE_MESSAGE, STATUS_ERROR_MESSAGE } from '@/features/properties/errors'
@@ -31,7 +32,7 @@ function toFormValues(row: PropertyDetail): PropertyFormInput {
     area_name: row.area_name,
     latitude: row.latitude,
     longitude: row.longitude,
-    amenities: row.amenities as PropertyFormInput['amenities'],
+    amenities: normalizeAmenitiesForForm(row.amenities),
     youtube_video_id: row.youtube_video_id ? `https://youtu.be/${row.youtube_video_id}` : null,
   }
 }
