@@ -13,7 +13,6 @@ import {
 } from './labels'
 import { PropertyGallery } from './property-gallery'
 import { PublicLayout } from './public-layout'
-import { youtubeEmbedUrl } from './youtube'
 
 const focusClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
@@ -180,14 +179,14 @@ function ShareSection() {
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-4">
       <h2 className="text-base font-semibold text-slate-900">Share</h2>
-      <button type="button" onClick={() => void copyLink()} className={`mt-3 w-full ${secondaryButton}`}>
+      <button
+        type="button"
+        onClick={() => void copyLink()}
+        className={`mt-3 w-full ${secondaryButton}`}
+      >
         Copy link
       </button>
-      <p
-        role="status"
-        aria-live="polite"
-        className="mt-2 min-h-[1.25rem] text-sm text-slate-600"
-      >
+      <p role="status" aria-live="polite" className="mt-2 min-h-[1.25rem] text-sm text-slate-600">
         {message}
       </p>
     </section>
@@ -301,7 +300,6 @@ export function PublicPropertyPage() {
 
   const specs = specsFor(property)
   const amenities = property.amenities ?? []
-  const youtubeUrl = youtubeEmbedUrl(property.youtube_video_id)
   const condition = conditionLabel(property.property_condition)
   const propertyId = property.id
   const agentId = property.agent_id
@@ -311,9 +309,7 @@ export function PublicPropertyPage() {
     isNewListing(property.published_at)
       ? { label: 'New Listing', className: 'bg-emerald-600 text-white' }
       : null,
-    property.is_featured
-      ? { label: 'Featured', className: 'bg-amber-500 text-white' }
-      : null,
+    property.is_featured ? { label: 'Featured', className: 'bg-amber-500 text-white' } : null,
     condition ? { label: condition, className: 'bg-slate-900 text-white' } : null,
   ].filter((badge): badge is { label: string; className: string } => badge !== null)
 
@@ -328,9 +324,7 @@ export function PublicPropertyPage() {
         </Link>
 
         <header className="space-y-3">
-          <h1 className="break-words text-2xl font-semibold text-slate-900 sm:text-3xl">
-            {title}
-          </h1>
+          <h1 className="break-words text-2xl font-semibold text-slate-900 sm:text-3xl">{title}</h1>
           <p className="text-3xl font-bold text-brand-green-dark">{listingPrice(property)}</p>
           <p className="text-slate-600">{place || 'Location not available'}</p>
 
@@ -363,7 +357,11 @@ export function PublicPropertyPage() {
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-8">
-            <PropertyGallery images={property.images} title={property.title} />
+            <PropertyGallery
+              images={property.images}
+              title={property.title}
+              videoId={property.youtube_video_id}
+            />
 
             <section className="space-y-3">
               <h2 className="text-lg font-semibold text-slate-900">Property details</h2>
@@ -420,20 +418,6 @@ export function PublicPropertyPage() {
                     </li>
                   ))}
                 </ul>
-              </section>
-            ) : null}
-
-            {youtubeUrl ? (
-              <section className="space-y-3">
-                <h2 className="text-lg font-semibold text-slate-900">Video</h2>
-                <iframe
-                  src={youtubeUrl}
-                  title={`${title} video`}
-                  loading="lazy"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  className="aspect-video w-full rounded-lg border border-slate-200"
-                />
               </section>
             ) : null}
           </div>

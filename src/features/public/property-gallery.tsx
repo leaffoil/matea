@@ -1,17 +1,23 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { PublicPropertyImage } from './api'
 import { useSignedImageUrls } from '@/features/properties/media/use-signed-image'
+import { youtubeEmbedUrl, youtubeThumbnailUrl } from './youtube'
 
 type PropertyGalleryProps = {
   images: PublicPropertyImage[]
   title: string | null
+  videoId?: string | null
 }
+
+type GallerySlide =
+  | { kind: 'video'; key: 'video'; embedUrl: string; thumbnailUrl: string }
+  | { kind: 'image'; key: string; image: PublicPropertyImage }
 
 function imageAlt(image: PublicPropertyImage, title: string | null): string {
   return image.alt_text?.trim() || title?.trim() || 'Property photo'
 }
 
-export function PropertyGallery({ images, title }: PropertyGalleryProps) {
+export function PropertyGallery({ images, title, videoId }: PropertyGalleryProps) {
   const [index, setIndex] = useState(0)
 
   const ordered = [...images].sort(
@@ -22,7 +28,17 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
     'public',
   )
 
-  if (ordered.length === 0) {
+  const embedUrl = youtubeEmbedUrl(videoId)
+  const thumbnailUrl = youtubeThumbnailUrl(videoId)
+  const photoOffset = embedUrl && thumbnailUrl ? 1 : 0
+  const slides: GallerySlide[] = [
+    ...(embedUrl && thumbnailUrl
+      ? [{ kind: 'video' as const, key: 'video' as const, embedUrl, thumbnailUrl }]
+      : []),
+    ...ordered.map((image) => ({ kind: 'image' as const, key: image.id, image })),
+  ]
+
+  if (slides.length === 0) {
     return (
       <div className="flex aspect-[4/3] w-full items-center justify-center rounded-lg bg-slate-100 text-sm text-slate-500">
         No photos available
@@ -30,15 +46,16 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
     )
   }
 
-  const activeIndex = Math.min(index, ordered.length - 1)
-  const active = ordered[activeIndex]
+  const activeIndex = Math.min(index, slides.length - 1)
+  const active = slides[activeIndex]
+  const safeTitle = title?.trim() || 'Property'
 
   const show = (nextIndex: number) => {
-    setIndex((nextIndex + ordered.length) % ordered.length)
+    setIndex((nextIndex + slides.length) % slides.length)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (ordered.length < 2) return
+    if (slides.length < 2) return
     if (event.key === 'ArrowLeft') {
       event.preventDefault()
       show(activeIndex - 1)
@@ -58,18 +75,40 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
     >
       <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-slate-100">
         <div className="image-fade-in absolute inset-0">
-          {ordered.map((image, imageIndex) => {
-            const url = urls[image.storage_path]
+          {slides.map((slide, slideIndex) => {
+            const isActive = slideIndex === activeIndex
+            if (slide.kind === 'video') {
+              return (
+                <div
+                  key={slide.key}
+                  aria-hidden={isActive ? undefined : 'true'}
+                  className={`absolute inset-0 bg-black transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+                    isActive ? 'opacity-100' : 'opacity-0'
+                  }`}
+                >
+                  {isActive ? (
+                    <iframe
+                      src={slide.embedUrl}
+                      title={`${safeTitle} video`}
+                      loading="lazy"
+                      allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                      allowFullScreen
+                      className="h-full w-full"
+                    />
+                  ) : null}
+                </div>
+              )
+            }
+            const url = urls[slide.image.storage_path]
             if (!url) return null
-            const isActive = imageIndex === activeIndex
             return (
               <img
-                key={image.id}
+                key={slide.key}
                 src={url}
-                alt={imageAlt(image, title)}
+                alt={imageAlt(slide.image, title)}
                 width={1200}
                 height={900}
-                loading={imageIndex === 0 ? 'eager' : 'lazy'}
+                loading={slideIndex === photoOffset ? 'eager' : 'lazy'}
                 aria-hidden={isActive ? undefined : 'true'}
                 className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ease-out motion-reduce:transition-none ${
                   isActive ? 'opacity-100' : 'opacity-0'
@@ -77,60 +116,86 @@ export function PropertyGallery({ images, title }: PropertyGalleryProps) {
               />
             )
           })}
-          {!urls[active.storage_path] ? (
+          {active.kind === 'image' && !urls[active.image.storage_path] ? (
             <div className="absolute inset-0 animate-pulse bg-slate-200" aria-hidden="true" />
           ) : null}
         </div>
-
-        {ordered.length > 1 ? (
-          <>
-            <button
-              type="button"
-              onClick={() => show(activeIndex - 1)}
-              aria-label="Previous photo"
-              className="motion-button absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-lg font-medium text-slate-900 shadow hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-            >
-              &lsaquo;
-            </button>
-            <button
-              type="button"
-              onClick={() => show(activeIndex + 1)}
-              aria-label="Next photo"
-              className="motion-button absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-lg font-medium text-slate-900 shadow hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-            >
-              &rsaquo;
-            </button>
-          </>
-        ) : null}
       </div>
 
-      {ordered.length > 1 ? (
+      {slides.length > 1 ? (
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => show(activeIndex - 1)}
+            aria-label="Previous slide"
+            className="motion-button rounded-full border border-slate-300 bg-white px-3 py-1.5 text-lg font-medium text-slate-900 shadow-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+          >
+            &lsaquo;
+          </button>
+          <button
+            type="button"
+            onClick={() => show(activeIndex + 1)}
+            aria-label="Next slide"
+            className="motion-button rounded-full border border-slate-300 bg-white px-3 py-1.5 text-lg font-medium text-slate-900 shadow-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+          >
+            &rsaquo;
+          </button>
+        </div>
+      ) : null}
+
+      {slides.length > 1 ? (
         <div className="flex gap-2 overflow-x-auto pb-1">
-          {ordered.map((image, imageIndex) => (
-            <button
-              key={image.id}
-              type="button"
-              onClick={() => setIndex(imageIndex)}
-              aria-label={`Show photo ${imageIndex + 1} of ${ordered.length}`}
-              aria-current={imageIndex === activeIndex ? 'true' : undefined}
-              className={`motion-button shrink-0 overflow-hidden rounded-md border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
-                imageIndex === activeIndex ? 'border-slate-900' : 'border-transparent'
-              }`}
-            >
-              {urls[image.storage_path] ? (
-                <img
-                  src={urls[image.storage_path]}
-                  alt={imageAlt(image, title)}
-                  width={160}
-                  height={120}
-                  loading="lazy"
-                  className="image-fade-in h-16 w-24 object-cover"
-                />
-              ) : (
-                <div className="h-16 w-24 bg-slate-200" aria-hidden="true" />
-              )}
-            </button>
-          ))}
+          {slides.map((slide, slideIndex) => {
+            const isActive = slideIndex === activeIndex
+            const label =
+              slide.kind === 'video'
+                ? 'Show video'
+                : `Show photo ${slideIndex - photoOffset + 1} of ${ordered.length}`
+            return (
+              <button
+                key={slide.key}
+                type="button"
+                onClick={() => setIndex(slideIndex)}
+                aria-label={label}
+                aria-current={isActive ? 'true' : undefined}
+                className={`motion-button shrink-0 overflow-hidden rounded-md border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+                  isActive ? 'border-slate-900' : 'border-transparent'
+                }`}
+              >
+                {slide.kind === 'video' ? (
+                  <span className="relative block h-16 w-24">
+                    <img
+                      src={slide.thumbnailUrl}
+                      alt=""
+                      width={160}
+                      height={120}
+                      loading="lazy"
+                      className="image-fade-in h-16 w-24 object-cover"
+                    />
+                    <span
+                      className="absolute inset-0 flex items-center justify-center bg-black/30"
+                      aria-hidden="true"
+                    >
+                      <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6 text-white">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    </span>
+                  </span>
+                ) : urls[slide.image.storage_path] ? (
+                  <img
+                    src={urls[slide.image.storage_path]}
+                    alt={imageAlt(slide.image, title)}
+                    width={160}
+                    height={120}
+                    loading="lazy"
+                    className="image-fade-in h-16 w-24 object-cover"
+                  />
+                ) : (
+                  <div className="h-16 w-24 bg-slate-200" aria-hidden="true" />
+                )}
+              </button>
+            )
+          })}
         </div>
       ) : null}
     </div>

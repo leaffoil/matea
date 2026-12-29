@@ -8,3 +8,8 @@ export function youtubeEmbedUrl(value: string | null | undefined): string | null
   if (!isValidYoutubeId(value)) return null
   return `https://www.youtube-nocookie.com/embed/${value.trim()}`
 }
+
+export function youtubeThumbnailUrl(value: string | null | undefined): string | null {
+  if (!isValidYoutubeId(value)) return null
+  return `https://i.ytimg.com/vi/${value.trim()}/hqdefault.jpg`
+}

@@ -233,7 +233,7 @@ describe('PublicPropertyPage', () => {
     expect(facebook.getAttribute('target')).toBe('_blank')
     expect(facebook.getAttribute('rel')).toBe('noopener noreferrer')
 
-    const image = await screen.findByAltText('Test Listing')
+    const image = (await screen.findAllByAltText('Test Listing'))[0]
     expect(image.getAttribute('src')).toBe('https://cdn.test/p1/cover.webp')
     expect(image.getAttribute('loading')).toBe('eager')
     expect(image.getAttribute('width')).toBe('1200')
@@ -289,6 +289,7 @@ describe('PublicPropertyPage', () => {
   it('puts the cover first and supports gallery buttons and keyboard arrows', async () => {
     setProperty(
       makeProperty({
+        youtube_video_id: null,
         images: [
           {
             id: 'i2',
@@ -322,7 +323,7 @@ describe('PublicPropertyPage', () => {
     expect(screen.getByRole('button', { name: 'Show photo 1 of 3' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Show photo 3 of 3' })).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next slide' }))
     expect((await screen.findAllByAltText('Second photo'))[0].getAttribute('src')).toBe(
       'https://cdn.test/p1/second.webp',
     )
@@ -338,6 +339,7 @@ describe('PublicPropertyPage', () => {
   it('crossfades between gallery photos with opacity only', async () => {
     setProperty(
       makeProperty({
+        youtube_video_id: null,
         images: [
           {
             id: 'i1',
@@ -364,16 +366,130 @@ describe('PublicPropertyPage', () => {
     expect(cover.className).toContain('transition-opacity')
     expect(second.className).toContain('opacity-0')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next slide' }))
     expect(cover.className).toContain('opacity-0')
     expect(second.className).toContain('opacity-100')
   })
 
-  it('shows a placeholder when there are no photos', () => {
-    setProperty(makeProperty({ images: [] }))
+  it('shows a placeholder when there are no photos and no video', () => {
+    setProperty(makeProperty({ youtube_video_id: null, images: [] }))
     renderPage()
 
     expect(screen.getByText('No photos available')).toBeTruthy()
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+
+  it('shows a valid video as the first slide with a play thumbnail and no separate video section', () => {
+    setProperty(
+      makeProperty({
+        images: [
+          {
+            id: 'i1',
+            storage_path: 'p1/cover.webp',
+            sort_order: 0,
+            alt_text: null,
+            is_cover: true,
+          },
+          {
+            id: 'i2',
+            storage_path: 'p1/second.webp',
+            sort_order: 1,
+            alt_text: 'Second photo',
+            is_cover: false,
+          },
+        ],
+      }),
+    )
+    renderPage()
+
+    const iframe = document.querySelector('iframe')
+    expect(iframe?.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')
+    expect(iframe?.getAttribute('src')).not.toContain('autoplay=1')
+    expect(iframe?.getAttribute('title')).toBe('Test Listing video')
+    expect(screen.queryByRole('heading', { name: 'Video' })).toBeNull()
+
+    const thumbnails = screen.getAllByRole('button', { name: /^Show (video|photo)/ })
+    expect(thumbnails[0].getAttribute('aria-label')).toBe('Show video')
+    expect(thumbnails[0].getAttribute('aria-current')).toBe('true')
+    expect(thumbnails[0].querySelector('img')?.getAttribute('src')).toBe(
+      'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    )
+    expect(thumbnails[0].querySelector('svg')).toBeTruthy()
+    expect(thumbnails[1].getAttribute('aria-label')).toBe('Show photo 1 of 2')
+    expect(thumbnails[2].getAttribute('aria-label')).toBe('Show photo 2 of 2')
+  })
+
+  it('stops video playback when leaving the video slide and keeps keyboard navigation', async () => {
+    setProperty(
+      makeProperty({
+        images: [
+          {
+            id: 'i1',
+            storage_path: 'p1/cover.webp',
+            sort_order: 0,
+            alt_text: null,
+            is_cover: true,
+          },
+          {
+            id: 'i2',
+            storage_path: 'p1/second.webp',
+            sort_order: 1,
+            alt_text: 'Second photo',
+            is_cover: false,
+          },
+        ],
+      }),
+    )
+    renderPage()
+
+    expect(document.querySelector('iframe')).toBeTruthy()
+    const gallery = screen.getByRole('region', { name: 'Photo gallery' })
+
+    fireEvent.keyDown(gallery, { key: 'ArrowRight' })
+    expect(document.querySelector('iframe')).toBeNull()
+    expect((await screen.findAllByAltText('Test Listing'))[0].getAttribute('src')).toBe(
+      'https://cdn.test/p1/cover.webp',
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next slide' }))
+    expect((await screen.findAllByAltText('Second photo'))[0].className).toContain('opacity-100')
+
+    fireEvent.keyDown(gallery, { key: 'ArrowLeft' })
+    fireEvent.keyDown(gallery, { key: 'ArrowLeft' })
+    expect(document.querySelector('iframe')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show video' }))
+    expect(document.querySelector('iframe')).toBeTruthy()
+  })
+
+  it('keeps gallery arrows outside the video stage so player controls are not covered', () => {
+    renderPage()
+
+    const iframe = document.querySelector('iframe')
+    expect(iframe).toBeTruthy()
+    const stage = iframe!.closest('div.relative')
+    expect(stage).toBeTruthy()
+    expect(stage!.contains(screen.getByRole('button', { name: 'Previous slide' }))).toBe(false)
+    expect(stage!.contains(screen.getByRole('button', { name: 'Next slide' }))).toBe(false)
+  })
+
+  it('shows a video when there are no photos', () => {
+    setProperty(makeProperty({ images: [] }))
+    renderPage()
+
+    expect(document.querySelector('iframe')).toBeTruthy()
+    expect(screen.queryByText('No photos available')).toBeNull()
+  })
+
+  it('ignores an invalid video id and still shows photos', async () => {
+    setProperty(makeProperty({ youtube_video_id: 'short' }))
+    renderPage()
+
+    expect(document.querySelector('iframe')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Show video' })).toBeNull()
+    expect((await screen.findAllByAltText('Test Listing'))[0].getAttribute('src')).toBe(
+      'https://cdn.test/p1/cover.webp',
+    )
   })
 
   it('shows a retry action on load errors without exposing raw errors', () => {

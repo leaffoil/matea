@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isValidYoutubeId, youtubeEmbedUrl } from './youtube'
+import { isValidYoutubeId, youtubeEmbedUrl, youtubeThumbnailUrl } from './youtube'
 
 describe('isValidYoutubeId', () => {
   it('accepts exactly 11 URL-safe characters', () => {
@@ -28,5 +28,18 @@ describe('youtubeEmbedUrl', () => {
   it('returns null for invalid ids', () => {
     expect(youtubeEmbedUrl('<script>')).toBeNull()
     expect(youtubeEmbedUrl(null)).toBeNull()
+  })
+})
+
+describe('youtubeThumbnailUrl', () => {
+  it('returns the YouTube thumbnail URL for valid ids', () => {
+    expect(youtubeThumbnailUrl('dQw4w9WgXcQ')).toBe(
+      'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    )
+  })
+
+  it('returns null for invalid ids', () => {
+    expect(youtubeThumbnailUrl('<script>')).toBeNull()
+    expect(youtubeThumbnailUrl(null)).toBeNull()
   })
 })
