@@ -5,6 +5,8 @@ import { AgentCard } from './agent-card'
 import { usePublicProperty, type PublicPropertyDetail } from './api'
 import { isNewListing, listingPrice } from './helpers'
 import { InquiryForm } from './inquiry-form'
+import { hasContactActions } from './contact'
+import { MobileContactBar } from './mobile-contact-bar'
 import {
   conditionLabel,
   FURNISHING_LABELS,
@@ -221,6 +223,7 @@ function DetailSkeleton() {
 export function PublicPropertyPage() {
   const { slug } = useParams<{ slug: string }>()
   const routerLocation = useLocation()
+  const [formFocused, setFormFocused] = useState(false)
   const propertyQuery = usePublicProperty(slug)
   const property = propertyQuery.data
   const title = property?.title?.trim() || 'Property'
@@ -304,6 +307,8 @@ export function PublicPropertyPage() {
   const propertyId = property.id
   const agentId = property.agent_id
   const from = backTarget(routerLocation.state)
+  const canInquire = Boolean(propertyId && agentId)
+  const showContactBar = hasContactActions(property.agent, canInquire)
 
   const badges = [
     isNewListing(property.published_at)
@@ -314,7 +319,7 @@ export function PublicPropertyPage() {
   ].filter((badge): badge is { label: string; className: string } => badge !== null)
 
   return (
-    <PublicLayout>
+    <PublicLayout reserveBottomBar={showContactBar}>
       <div className="space-y-6">
         <Link
           to={from}
@@ -426,7 +431,16 @@ export function PublicPropertyPage() {
             <ShareSection />
             <AgentCard agent={property.agent} />
             {propertyId && agentId ? (
-              <InquiryForm propertyId={propertyId} agentId={agentId} title={title} />
+              <div
+                onFocusCapture={() => setFormFocused(true)}
+                onBlurCapture={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setFormFocused(false)
+                  }
+                }}
+              >
+                <InquiryForm propertyId={propertyId} agentId={agentId} title={title} />
+              </div>
             ) : (
               <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
                 Inquiries are unavailable for this listing.
@@ -435,6 +449,7 @@ export function PublicPropertyPage() {
           </aside>
         </div>
       </div>
+      <MobileContactBar agent={property.agent} canInquire={canInquire} hidden={formFocused} />
     </PublicLayout>
   )
 }

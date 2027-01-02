@@ -7,9 +7,7 @@ export function isValidEmail(value: string): boolean {
 // Normalize a Philippine phone number for tel: and wa.me links. Local numbers
 // such as 0917 123 4567 become 639171234567; numbers that already start with 63
 // are kept. Returns null when there are no digits.
-export function normalizePhilippinePhone(
-  raw: string | null | undefined,
-): string | null {
+export function normalizePhilippinePhone(raw: string | null | undefined): string | null {
   if (!raw) return null
   const digits = raw.replace(/\D/g, '')
   if (!digits) return null
@@ -37,6 +35,39 @@ export function messengerHref(username: string | null | undefined): string | nul
 export function mailtoHref(email: string | null | undefined): string | null {
   const value = email?.trim()
   return value ? `mailto:${value}` : null
+}
+
+export function messageHref(
+  agent:
+    | {
+        whatsapp?: string | null
+        messenger_username?: string | null
+        email?: string | null
+      }
+    | null
+    | undefined,
+): string | null {
+  if (!agent) return null
+  return (
+    whatsappHref(agent.whatsapp) ??
+    messengerHref(agent.messenger_username) ??
+    mailtoHref(agent.email)
+  )
+}
+
+export function hasContactActions(
+  agent:
+    | {
+        phone?: string | null
+        whatsapp?: string | null
+        messenger_username?: string | null
+        email?: string | null
+      }
+    | null
+    | undefined,
+  canInquire: boolean,
+): boolean {
+  return Boolean(telHref(agent?.phone) || messageHref(agent) || canInquire)
 }
 
 export function facebookHref(url: string | null | undefined): string | null {

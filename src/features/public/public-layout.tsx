@@ -7,9 +7,11 @@ const focusClass =
 export function PublicLayout({
   children,
   hideHeader = false,
+  reserveBottomBar = false,
 }: {
   children: ReactNode
   hideHeader?: boolean
+  reserveBottomBar?: boolean
 }) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -53,7 +55,11 @@ export function PublicLayout({
       >
         {children}
       </main>
-      <footer className="border-t border-slate-200 bg-white py-3 text-sm text-slate-500">
+      <footer
+        className={`border-t border-slate-200 bg-white pt-3 text-sm text-slate-500 ${
+          reserveBottomBar ? 'pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-3' : 'pb-3'
+        }`}
+      >
         <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-4 sm:px-6">
           <Link to="/properties" className={`rounded-md hover:underline ${focusClass}`}>
             Browse properties

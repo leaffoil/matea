@@ -220,8 +220,9 @@ describe('PublicPropertyPage', () => {
     expect(screen.getByRole('link', { name: 'agent@example.com' }).getAttribute('href')).toBe(
       'mailto:agent@example.com',
     )
-    expect(screen.queryByRole('link', { name: 'Call' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Email' })).toBeNull()
+    const agentCard = screen.getByText('Agent Smith').closest('section')!
+    expect(within(agentCard).queryByRole('link', { name: 'Call' })).toBeNull()
+    expect(within(agentCard).queryByRole('link', { name: 'Email' })).toBeNull()
     expect(screen.getByRole('link', { name: 'WhatsApp' }).getAttribute('href')).toBe(
       'https://wa.me/639171234567',
     )
@@ -243,6 +244,74 @@ describe('PublicPropertyPage', () => {
     expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
       'Line one Line two',
     )
+  })
+
+  it('shows the mobile contact bar with saved agent actions and an inquiry jump link', () => {
+    renderPage()
+
+    const bar = screen.getByRole('navigation', { name: 'Contact actions' })
+    expect(within(bar).getByRole('link', { name: 'Call' }).getAttribute('href')).toBe(
+      'tel:+639171234567',
+    )
+    const message = within(bar).getByRole('link', { name: 'Message' })
+    expect(message.getAttribute('href')).toBe('https://wa.me/639171234567')
+    expect(message.getAttribute('target')).toBe('_blank')
+    expect(message.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(within(bar).getByRole('link', { name: 'Inquire' }).getAttribute('href')).toBe('#inquiry')
+    expect(document.getElementById('inquiry')).toBeTruthy()
+    expect(bar.getAttribute('style')).toContain('safe-area-inset-bottom')
+    expect(screen.getByRole('contentinfo').className).toContain('safe-area-inset-bottom')
+  })
+
+  it('hides contact bar actions without saved agent contact values', () => {
+    setProperty(
+      makeProperty({
+        agent: {
+          ...makeProperty().agent!,
+          phone: null,
+          whatsapp: null,
+          messenger_username: null,
+          email: 'agent@example.com',
+        },
+      }),
+    )
+    renderPage()
+
+    const bar = screen.getByRole('navigation', { name: 'Contact actions' })
+    expect(within(bar).queryByRole('link', { name: 'Call' })).toBeNull()
+    const message = within(bar).getByRole('link', { name: 'Message' })
+    expect(message.getAttribute('href')).toBe('mailto:agent@example.com')
+    expect(message.getAttribute('target')).toBeNull()
+    expect(within(bar).getByRole('link', { name: 'Inquire' })).toBeTruthy()
+  })
+
+  it('keeps only Inquire when the agent has no saved contact details', () => {
+    setProperty(makeProperty({ agent: null }))
+    renderPage()
+
+    const bar = screen.getByRole('navigation', { name: 'Contact actions' })
+    expect(within(bar).queryByRole('link', { name: 'Call' })).toBeNull()
+    expect(within(bar).queryByRole('link', { name: 'Message' })).toBeNull()
+    expect(within(bar).getByRole('link', { name: 'Inquire' }).getAttribute('href')).toBe('#inquiry')
+  })
+
+  it('omits the contact bar when there are no contact actions or inquiry form', () => {
+    setProperty(makeProperty({ id: '', agent_id: '', agent: null }))
+    renderPage()
+
+    expect(screen.queryByRole('navigation', { name: 'Contact actions' })).toBeNull()
+  })
+
+  it('hides the contact bar while the inquiry form has focus', () => {
+    renderPage()
+    const bar = screen.getByRole('navigation', { name: 'Contact actions' })
+    const name = screen.getByLabelText('Name')
+
+    fireEvent.focus(name)
+    expect(bar.classList.contains('hidden')).toBe(true)
+
+    fireEvent.blur(name, { relatedTarget: document.body })
+    expect(bar.classList.contains('hidden')).toBe(false)
   })
 
   it('displays canonical amenities and unrecognized legacy amenities', () => {

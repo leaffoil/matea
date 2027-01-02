@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   facebookHref,
+  hasContactActions,
   isValidEmail,
   mailtoHref,
+  messageHref,
   messengerHref,
   normalizePhilippinePhone,
   telHref,
@@ -47,14 +49,42 @@ describe('contact links', () => {
     expect(messengerHref('agent name')).toBe('https://m.me/agent%20name')
     expect(mailtoHref(' agent@example.com ')).toBe('mailto:agent@example.com')
   })
+
+  it('picks the first saved messaging channel for the Message action', () => {
+    expect(
+      messageHref({
+        whatsapp: '09171234567',
+        messenger_username: 'agent.smith',
+        email: 'agent@example.com',
+      }),
+    ).toBe('https://wa.me/639171234567')
+    expect(
+      messageHref({
+        whatsapp: null,
+        messenger_username: 'agent.smith',
+        email: 'agent@example.com',
+      }),
+    ).toBe('https://m.me/agent.smith')
+    expect(messageHref({ whatsapp: '', email: 'agent@example.com' })).toBe(
+      'mailto:agent@example.com',
+    )
+    expect(messageHref({})).toBeNull()
+    expect(messageHref(null)).toBeNull()
+  })
+
+  it('reports whether any contact action is available', () => {
+    expect(hasContactActions({ phone: '09171234567' }, false)).toBe(true)
+    expect(hasContactActions({ email: 'agent@example.com' }, false)).toBe(true)
+    expect(hasContactActions({}, true)).toBe(true)
+    expect(hasContactActions({}, false)).toBe(false)
+    expect(hasContactActions(null, false)).toBe(false)
+  })
 })
 
 describe('facebookHref', () => {
   it('accepts https facebook.com URLs', () => {
     expect(facebookHref('https://facebook.com/agent')).toBe('https://facebook.com/agent')
-    expect(facebookHref(' https://www.facebook.com/agent ')).toBe(
-      'https://www.facebook.com/agent',
-    )
+    expect(facebookHref(' https://www.facebook.com/agent ')).toBe('https://www.facebook.com/agent')
     expect(facebookHref('https://m.facebook.com/agent')).toBe('https://m.facebook.com/agent')
     expect(facebookHref('https://www.Facebook.com/agent?ref=Card')).toBe(
       'https://www.Facebook.com/agent?ref=Card',
