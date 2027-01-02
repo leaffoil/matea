@@ -198,6 +198,24 @@ describe('PublicHomePage', () => {
     expect(heading.textContent).toBe('Matea')
   })
 
+  it('marks scroll sections for reveal while keeping them visible without observers', () => {
+    renderPage()
+
+    expect(
+      screen
+        .getByRole('heading', { name: 'Featured properties' })
+        .closest('section')
+        ?.hasAttribute('data-reveal'),
+    ).toBe(true)
+    expect(
+      screen
+        .getByRole('heading', { name: 'Contact' })
+        .closest('section')
+        ?.hasAttribute('data-reveal'),
+    ).toBe(true)
+    expect(document.querySelector('[data-reveal-state]')).toBeNull()
+  })
+
   it('renders featured listings with the featured heading', () => {
     setListings({
       data: {

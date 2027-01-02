@@ -7,8 +7,8 @@
   --color-brand-green-darker: #006b45;
   --color-brand-navy: #0e1629;
   /* Facebook button blue with a darker hover state. */
-  --color-brand-facebook: #166FE5;
-  --color-brand-facebook-dark: #1259B8;
+  --color-brand-facebook: #166fe5;
+  --color-brand-facebook-dark: #1259b8;
 }
 
 @keyframes image-fade-in {
@@ -20,13 +20,37 @@
   }
 }
 
+@keyframes contact-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes filter-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .image-fade-in {
     animation: image-fade-in 200ms ease-out both;
   }
 
   .motion-button {
-    transition: transform 150ms ease-out, opacity 150ms ease-out;
+    transition:
+      transform 150ms ease-out,
+      opacity 150ms ease-out;
   }
 
   .motion-button:not(:disabled):hover {
@@ -35,5 +59,32 @@
 
   .motion-button:not(:disabled):active {
     transform: scale(0.98);
+  }
+
+  .mobile-contact-bar {
+    animation: contact-bar-in 220ms ease-out both;
+  }
+
+  .filter-panel-enter {
+    animation: filter-panel-in 180ms ease-out both;
+  }
+
+  [data-reveal][data-reveal-state='hidden'] {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+
+  [data-reveal][data-reveal-state='visible'] {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 400ms ease-out,
+      transform 400ms ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none;
   }
 }

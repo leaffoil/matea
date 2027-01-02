@@ -14,7 +14,7 @@ export function PrivacyNotice(): ReactNode {
         </p>
       </header>
 
-      <section className="space-y-2">
+      <section data-reveal className="space-y-2">
         <h2 className="text-xl font-medium text-slate-900">Information we collect</h2>
         <p>When you submit an inquiry form, we collect:</p>
         <ul className="list-disc space-y-1 pl-5">
@@ -25,18 +25,18 @@ export function PrivacyNotice(): ReactNode {
         </ul>
       </section>
 
-      <section className="space-y-2">
+      <section data-reveal className="space-y-2">
         <h2 className="text-xl font-medium text-slate-900">Security and abuse prevention</h2>
         <p>
           Cloudflare Turnstile processes technical information about your browser to run its
-          verification challenge, subject to Cloudflare's privacy policy. The inquiry endpoint
-          also uses your IP address temporarily to enforce rate limits. The IP address is hashed
-          with a server-side salt before being stored, and the hash is deleted after it is no
-          longer needed for rate limiting.
+          verification challenge, subject to Cloudflare's privacy policy. The inquiry endpoint also
+          uses your IP address temporarily to enforce rate limits. The IP address is hashed with a
+          server-side salt before being stored, and the hash is deleted after it is no longer needed
+          for rate limiting.
         </p>
       </section>
 
-      <section className="space-y-2">
+      <section data-reveal className="space-y-2">
         <h2 className="text-xl font-medium text-slate-900">How we use your information</h2>
         <p>
           Your details are stored in our database and are accessible to the listing agent for the
@@ -45,7 +45,7 @@ export function PrivacyNotice(): ReactNode {
         </p>
       </section>
 
-      <section className="space-y-2">
+      <section data-reveal className="space-y-2">
         <h2 className="text-xl font-medium text-slate-900">How long we keep your information</h2>
         <p>
           {/* TODO: replace the placeholder retention period with the period approved for launch. */}
@@ -54,7 +54,7 @@ export function PrivacyNotice(): ReactNode {
         </p>
       </section>
 
-      <section className="space-y-2">
+      <section data-reveal className="space-y-2">
         <h2 className="text-xl font-medium text-slate-900">
           Your rights under the Philippine Data Privacy Act
         </h2>
@@ -72,7 +72,7 @@ export function PrivacyNotice(): ReactNode {
         </ul>
       </section>
 
-      <section className="space-y-2">
+      <section data-reveal className="space-y-2">
         <h2 className="text-xl font-medium text-slate-900">Contact us</h2>
         <p>
           To make a request or ask a question about this notice, email{' '}

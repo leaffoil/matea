@@ -72,7 +72,8 @@ export function PublicListingPage() {
 
   function goToPage(nextPage: number) {
     setSearchParams(serializeListingParams({ ...state, page: nextPage }))
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
   }
 
   const data = properties.data
@@ -115,7 +116,7 @@ export function PublicListingPage() {
             cities={cities}
             canClear={hasChanges}
             onClose={() => setFiltersOpen(false)}
-            className={`${filtersOpen ? 'block' : 'hidden'} lg:sticky lg:top-6 lg:block lg:self-start`}
+            className={`${filtersOpen ? 'filter-panel-enter block' : 'hidden'} lg:sticky lg:top-6 lg:block lg:self-start`}
           />
 
           <div className="min-w-0 space-y-4">
@@ -189,7 +190,7 @@ export function PublicListingPage() {
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                <div data-reveal className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   {data.items.map((property, index) => (
                     <PropertyCard key={property.id ?? property.slug ?? index} property={property} />
                   ))}

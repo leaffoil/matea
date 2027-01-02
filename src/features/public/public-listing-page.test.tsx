@@ -197,6 +197,7 @@ describe('PublicListingPage', () => {
     expect(image.className).toContain('image-fade-in')
     expect(image.className).toContain('motion-safe:group-hover:scale-[1.03]')
     expect(condoLink?.className).toContain('motion-safe:hover:-translate-y-0.5')
+    expect(condoLink?.className).toContain('motion-safe:active:scale-[0.99]')
     expect(document.title).toBe('Properties | Matea')
   })
 
@@ -222,6 +223,29 @@ describe('PublicListingPage', () => {
 
     expect(router.state.location.search).toBe('?page=2')
     expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+  })
+
+  it('scrolls instantly to the top when reduced motion is requested', () => {
+    const originalMatchMedia = window.matchMedia
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockReturnValue({ matches: true }),
+    })
+    setPropertiesResult({
+      data: makeResult([makeProperty()], { total: 41, page: 1, totalPages: 4 }),
+    })
+    try {
+      renderPage()
+      fireEvent.click(screen.getByRole('button', { name: '2' }))
+      expect(scrollToMock).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: originalMatchMedia,
+      })
+    }
   })
 
   it('shows a message when min price is greater than max price', () => {
@@ -325,6 +349,7 @@ describe('PublicListingPage', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(toggle.textContent).toBe('Hide filters')
     expect(form.className).toContain('block')
+    expect(form.className).toContain('filter-panel-enter')
     expect(form.className).not.toContain('hidden')
 
     const keyword = screen.getByLabelText('Keyword')

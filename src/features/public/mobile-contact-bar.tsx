@@ -3,8 +3,8 @@ import { messageHref, telHref } from './contact'
 
 const focusClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
-const secondaryClass = `inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusClass}`
-const primaryClass = `inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md bg-brand-green-dark px-3 py-2 text-sm font-medium text-white hover:bg-brand-green-darker ${focusClass}`
+const secondaryClass = `motion-button inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusClass}`
+const primaryClass = `motion-button inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md bg-brand-green-dark px-3 py-2 text-sm font-medium text-white hover:bg-brand-green-darker ${focusClass}`
 
 function PhoneIcon() {
   return (

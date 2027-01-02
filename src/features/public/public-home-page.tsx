@@ -131,7 +131,7 @@ function HomeListings() {
         : 'Properties'
 
   return (
-    <section aria-labelledby="home-listings-heading" className="space-y-4">
+    <section aria-labelledby="home-listings-heading" data-reveal className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id="home-listings-heading" className="text-xl font-semibold text-slate-900 sm:text-2xl">
           {heading}
@@ -188,7 +188,11 @@ function HomeContact() {
   const agent = agentQuery.data
 
   return (
-    <section aria-labelledby="home-contact-heading" className="mx-auto w-full max-w-2xl space-y-3">
+    <section
+      aria-labelledby="home-contact-heading"
+      data-reveal
+      className="mx-auto w-full max-w-2xl space-y-3"
+    >
       <h2
         id="home-contact-heading"
         className="text-center text-xl font-semibold text-slate-900 sm:text-2xl"

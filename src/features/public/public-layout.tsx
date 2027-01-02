@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router-dom'
+import { useScrollReveal } from './use-scroll-reveal'
 
 const focusClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
@@ -13,6 +14,8 @@ export function PublicLayout({
   hideHeader?: boolean
   reserveBottomBar?: boolean
 }) {
+  useScrollReveal()
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {hideHeader ? null : (

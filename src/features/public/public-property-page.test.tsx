@@ -198,6 +198,14 @@ describe('PublicPropertyPage', () => {
     expect(screen.getByText('For sale')).toBeTruthy()
     expect(screen.getByText('Condo')).toBeTruthy()
 
+    expect(
+      screen
+        .getByRole('heading', { name: 'Property details' })
+        .closest('section')
+        ?.hasAttribute('data-reveal'),
+    ).toBe(true)
+    expect(screen.getByText('Agent Smith').closest('aside')?.hasAttribute('data-reveal')).toBe(true)
+    expect(document.querySelector('[data-reveal-state]')).toBeNull()
     const details = screen.getByRole('heading', { name: 'Property details' }).nextElementSibling!
     expect(within(details as HTMLElement).getByText('Bedrooms')).toBeTruthy()
     expect(within(details as HTMLElement).getByText('2')).toBeTruthy()
@@ -262,6 +270,7 @@ describe('PublicPropertyPage', () => {
     renderPage()
 
     const bar = screen.getByRole('navigation', { name: 'Contact actions' })
+    expect(bar.className).toContain('mobile-contact-bar')
     expect(within(bar).getByRole('link', { name: 'Call' }).getAttribute('href')).toBe(
       'tel:+639171234567',
     )

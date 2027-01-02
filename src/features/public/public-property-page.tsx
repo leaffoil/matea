@@ -438,7 +438,7 @@ export function PublicPropertyPage() {
               videoId={property.youtube_video_id}
             />
 
-            <section className="space-y-3">
+            <section data-reveal className="space-y-3">
               <h2 className="text-lg font-semibold text-slate-900">Property details</h2>
               {specs.length > 0 ? (
                 <dl
@@ -468,7 +468,7 @@ export function PublicPropertyPage() {
               )}
             </section>
 
-            <section className="space-y-3">
+            <section data-reveal className="space-y-3">
               <h2 className="text-lg font-semibold text-slate-900">Description</h2>
               {property.description?.trim() ? (
                 <p className="max-w-prose whitespace-pre-line break-words text-slate-700">
@@ -480,7 +480,7 @@ export function PublicPropertyPage() {
             </section>
 
             {amenities.length > 0 ? (
-              <section className="space-y-3">
+              <section data-reveal className="space-y-3">
                 <h2 className="text-lg font-semibold text-slate-900">Amenities</h2>
                 <ul className="flex flex-wrap gap-2 text-sm text-slate-700">
                   {amenities.map((key) => (
@@ -497,7 +497,7 @@ export function PublicPropertyPage() {
             ) : null}
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+          <aside data-reveal className="space-y-4 lg:sticky lg:top-6 lg:self-start">
             <ShareSection />
             <AgentCard agent={property.agent} />
             {propertyId && agentId ? (

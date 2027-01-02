@@ -7,7 +7,7 @@ import { conditionLabel } from './labels'
 export type PublicPropertyListItem = PublicPropertyListResult['items'][number]
 
 const cardLinkClass =
-  'group flex h-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:-translate-y-0.5'
+  'group flex h-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.99]'
 
 function factsFor(property: PublicPropertyListItem): string[] {
   const facts: string[] = []
