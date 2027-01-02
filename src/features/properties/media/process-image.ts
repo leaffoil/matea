@@ -10,7 +10,7 @@ const CONVERT_ERROR = "This browser can't convert photos to WebP. Use Chrome, Ed
 
 const NOT_AN_IMAGE = "That file isn't a JPEG, PNG or WebP photo."
 const HEIC_HINT =
-  " If this is an iPhone HEIC photo, change the camera format to Most Compatible or export it as JPEG."
+  ' If this is an iPhone HEIC photo, change the camera format to Most Compatible or export it as JPEG.'
 
 export type Dimensions = { width: number; height: number }
 
@@ -63,6 +63,20 @@ function createCanvas(width: number, height: number): PreparedCanvas {
   const context = canvas.getContext('2d')
   if (!context) throw new Error(CONVERT_ERROR)
   return { canvas, context }
+}
+
+export async function readImageDimensions(file: File): Promise<Dimensions | null> {
+  if (typeof createImageBitmap !== 'function') return null
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    try {
+      return { width: bitmap.width, height: bitmap.height }
+    } finally {
+      bitmap.close()
+    }
+  } catch {
+    return null
+  }
 }
 
 export async function processImage(file: File): Promise<Blob> {

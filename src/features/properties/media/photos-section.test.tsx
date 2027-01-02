@@ -30,6 +30,7 @@ vi.mock('./api', () => ({
 import { PhotosSection } from './photos-section'
 
 const uploadMutateAsync = vi.fn()
+const createImageBitmapMock = vi.fn()
 
 function imageFile(name = 'photo.png', type = 'image/png') {
   return new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], name, { type })
@@ -108,10 +109,18 @@ beforeEach(() => {
     isPending: false,
     error: null,
   })
+  createImageBitmapMock.mockReset()
+  createImageBitmapMock.mockResolvedValue({
+    width: 1600,
+    height: 1200,
+    close: vi.fn(),
+  })
+  vi.stubGlobal('createImageBitmap', createImageBitmapMock)
 })
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
 })
 
 describe('PhotosSection paste and drop uploads', () => {
@@ -220,9 +229,7 @@ describe('PhotosSection paste and drop uploads', () => {
   })
 
   it('shows the upload error for non-image files', async () => {
-    uploadMutateAsync.mockRejectedValueOnce(
-      new Error("That file isn't a JPEG, PNG or WebP photo."),
-    )
+    uploadMutateAsync.mockRejectedValueOnce(new Error("That file isn't a JPEG, PNG or WebP photo."))
     const { section } = renderSection()
     const notes = new File(['not an image'], 'notes.txt', { type: 'text/plain' })
 
@@ -279,6 +286,65 @@ describe('PhotosSection paste and drop uploads', () => {
 
     resolveUpload('uploaded-path')
     await waitFor(() => expect(screen.getByText(/Uploaded/)).toBeTruthy())
+  })
+
+  it('warns for a low-resolution picked photo and uploads only after confirmation', async () => {
+    createImageBitmapMock.mockResolvedValueOnce({ width: 640, height: 480, close: vi.fn() })
+    renderSection()
+
+    fireEvent.change(screen.getByLabelText('Upload photos'), {
+      target: { files: [imageFile('small.png')] },
+    })
+
+    const warning = await screen.findByRole('alert')
+    expect(warning.textContent).toContain('small.png: 640 × 480 px')
+    expect(uploadMutateAsync).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upload anyway' }))
+    await waitFor(() => expect(uploadMutateAsync).toHaveBeenCalledTimes(1))
+    expect((uploadMutateAsync.mock.calls[0][0] as File).name).toBe('small.png')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('lets a low-resolution dropped photo be canceled', async () => {
+    createImageBitmapMock.mockResolvedValueOnce({ width: 500, height: 375, close: vi.fn() })
+    const { section } = renderSection()
+
+    fireEvent.drop(section, { dataTransfer: fileTransfer([imageFile('tiny.png')]) })
+
+    const warning = await screen.findByRole('alert')
+    expect(warning.textContent).toContain('tiny.png: 500 × 375 px')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(uploadMutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('warns for a low-resolution pasted photo with its original file name', async () => {
+    createImageBitmapMock.mockResolvedValueOnce({ width: 320, height: 240, close: vi.fn() })
+    renderSection()
+
+    const event = dispatchPaste(fileTransfer([imageFile('clip.png')]))
+    expect(event.defaultPrevented).toBe(true)
+
+    const warning = await screen.findByRole('alert')
+    expect(warning.textContent).toContain('clip.png: 320 × 240 px')
+    expect(uploadMutateAsync).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upload anyway' }))
+    await waitFor(() => expect(uploadMutateAsync).toHaveBeenCalledTimes(1))
+    expect((uploadMutateAsync.mock.calls[0][0] as File).name).toMatch(/^pasted-[0-9a-f-]+\.png$/)
+  })
+
+  it('does not warn when the longest edge is exactly 1000px', async () => {
+    createImageBitmapMock.mockResolvedValueOnce({ width: 1000, height: 600, close: vi.fn() })
+    renderSection()
+
+    fireEvent.change(screen.getByLabelText('Upload photos'), {
+      target: { files: [imageFile('ok.png')] },
+    })
+
+    await waitFor(() => expect(uploadMutateAsync).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('respects the 20-photo limit for dropped files', async () => {

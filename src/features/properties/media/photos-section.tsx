@@ -8,6 +8,7 @@ import {
   useUpdateAltText,
   useUploadImage,
 } from './api'
+import { readImageDimensions } from './process-image'
 import { useSignedImageUrl } from './use-signed-image'
 
 type ImageRow = Database['public']['Tables']['property_images']['Row']
@@ -17,7 +18,20 @@ type UploadItem = {
   message?: string
 }
 
+type LowResolutionPhoto = {
+  name: string
+  width: number
+  height: number
+}
+
+type PendingUploadWarning = {
+  files: File[]
+  fromPaste: boolean
+  lowResolution: LowResolutionPhoto[]
+}
+
 const MAX_PHOTOS = 20
+const MIN_RECOMMENDED_EDGE = 1000
 const NOTICE_PASTE_LINK = 'Copy the image itself, not its link.'
 const NOTICE_DROP_LINK = "Couldn't get the image. Use Copy image and press Ctrl+V instead."
 const NOTICE_UPLOADING = 'Please wait for the current upload to finish.'
@@ -229,31 +243,19 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
   const [uploading, setUploading] = useState(false)
   const [uploadItems, setUploadItems] = useState<UploadItem[]>([])
   const [uploadNotice, setUploadNotice] = useState<string | null>(null)
+  const [pendingWarning, setPendingWarning] = useState<PendingUploadWarning | null>(null)
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null)
   const [dragActive, setDragActive] = useState(false)
 
   const uploadingRef = useRef(false)
   const dragDepthRef = useRef(0)
-  const handleFilesRef = useRef<(files: File[]) => Promise<void>>(async () => {})
+  const handleFilesRef = useRef<
+    (files: File[], options?: { fromPaste?: boolean }) => Promise<void>
+  >(async () => {})
 
   const images = imagesQuery.data ?? []
 
-  async function handleFiles(selected: File[]) {
-    if (selected.length === 0) return
-    if (uploadingRef.current) {
-      setUploadNotice(NOTICE_UPLOADING)
-      return
-    }
-
-    const remaining = Math.max(0, MAX_PHOTOS - images.length)
-    const files = selected.slice(0, remaining)
-    if (files.length < selected.length) {
-      setUploadNotice('A listing can have at most 20 photos.')
-    } else {
-      setUploadNotice(null)
-    }
-    if (files.length === 0) return
-
+  async function runUpload(files: File[]) {
     uploadingRef.current = true
     setUploading(true)
     setUploadItems(files.map(() => ({ status: 'waiting' })))
@@ -261,16 +263,12 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
     try {
       for (let index = 0; index < files.length; index += 1) {
         setUploadItems((items) =>
-          items.map((item, itemIndex) =>
-            itemIndex === index ? { status: 'processing' } : item,
-          ),
+          items.map((item, itemIndex) => (itemIndex === index ? { status: 'processing' } : item)),
         )
         try {
           await uploadImage.mutateAsync(files[index])
           setUploadItems((items) =>
-            items.map((item, itemIndex) =>
-              itemIndex === index ? { status: 'done' } : item,
-            ),
+            items.map((item, itemIndex) => (itemIndex === index ? { status: 'done' } : item)),
           )
         } catch (error) {
           const message =
@@ -290,6 +288,64 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
     }
   }
 
+  async function handleFiles(selected: File[], options: { fromPaste?: boolean } = {}) {
+    if (selected.length === 0) return
+    if (uploadingRef.current) {
+      setUploadNotice(NOTICE_UPLOADING)
+      return
+    }
+
+    setPendingWarning(null)
+    const remaining = Math.max(0, MAX_PHOTOS - images.length)
+    const files = selected.slice(0, remaining)
+    if (files.length < selected.length) {
+      setUploadNotice('A listing can have at most 20 photos.')
+    } else {
+      setUploadNotice(null)
+    }
+    if (files.length === 0) return
+
+    uploadingRef.current = true
+    const lowResolution = (
+      await Promise.all(
+        files.map(async (file) => {
+          const dimensions = await readImageDimensions(file)
+          if (
+            !dimensions ||
+            Math.max(dimensions.width, dimensions.height) >= MIN_RECOMMENDED_EDGE
+          ) {
+            return null
+          }
+          return {
+            name: file.name || 'Pasted image',
+            width: dimensions.width,
+            height: dimensions.height,
+          }
+        }),
+      )
+    ).filter((photo): photo is LowResolutionPhoto => photo !== null)
+    uploadingRef.current = false
+
+    if (lowResolution.length > 0) {
+      setPendingWarning({
+        files,
+        fromPaste: Boolean(options.fromPaste),
+        lowResolution,
+      })
+      return
+    }
+
+    await runUpload(options.fromPaste ? files.map(renamePastedFile) : files)
+  }
+
+  function uploadLowResolutionAnyway() {
+    const pending = pendingWarning
+    if (!pending) return
+    setPendingWarning(null)
+    const files = pending.fromPaste ? pending.files.map(renamePastedFile) : pending.files
+    void runUpload(files)
+  }
+
   useEffect(() => {
     handleFilesRef.current = handleFiles
   })
@@ -301,7 +357,7 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
       const files = filesFromTransfer(data)
       if (files.length > 0) {
         event.preventDefault()
-        void handleFilesRef.current(files.map(renamePastedFile))
+        void handleFilesRef.current(files, { fromPaste: true })
         return
       }
       if (isEditableTarget(event.target)) return
@@ -446,10 +502,52 @@ export function PhotosSection({ propertyId }: { propertyId: string }) {
           <p className="text-sm text-slate-600">This listing already has 20 photos.</p>
         ) : null}
         {uploadNotice ? <p className="text-sm text-red-600">{uploadNotice}</p> : null}
+        {pendingWarning ? (
+          <div
+            role="alert"
+            className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3"
+          >
+            <p className="text-sm font-medium text-amber-900">
+              {pendingWarning.lowResolution.length === 1
+                ? 'Low-resolution photo'
+                : 'Low-resolution photos'}
+            </p>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-amber-900">
+              {pendingWarning.lowResolution.map((photo) => (
+                <li key={`${photo.name}-${photo.width}-${photo.height}`}>
+                  {photo.name}: {photo.width} × {photo.height} px
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-amber-900">
+              The longest edge is under 1000 px, so the image may look blurry on the live site.
+              Upload anyway?
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={uploadLowResolutionAnyway}
+                className="rounded-md bg-amber-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800"
+              >
+                Upload anyway
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingWarning(null)}
+                className="rounded-md border border-amber-300 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
         {uploadItems.length > 0 ? (
           <ul className="space-y-1 text-sm">
             {uploadItems.map((item, index) => (
-              <li key={index} className={item.status === 'error' ? 'text-red-600' : 'text-slate-600'}>
+              <li
+                key={index}
+                className={item.status === 'error' ? 'text-red-600' : 'text-slate-600'}
+              >
                 Photo {index + 1}:{' '}
                 {item.status === 'waiting'
                   ? 'Waiting'
