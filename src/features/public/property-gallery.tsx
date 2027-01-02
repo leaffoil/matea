@@ -1,5 +1,6 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useRef, useState, type KeyboardEvent, type TouchEvent } from 'react'
 import type { PublicPropertyImage } from './api'
+import { PhotoLightbox, type LightboxPhoto } from './photo-lightbox'
 import { useSignedImageUrls } from '@/features/properties/media/use-signed-image'
 import { youtubeEmbedUrl, youtubeThumbnailUrl } from './youtube'
 
@@ -17,8 +18,28 @@ function imageAlt(image: PublicPropertyImage, title: string | null): string {
   return image.alt_text?.trim() || title?.trim() || 'Property photo'
 }
 
+function ExpandIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="h-5 w-5"
+    >
+      <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />
+    </svg>
+  )
+}
+
 export function PropertyGallery({ images, title, videoId }: PropertyGalleryProps) {
   const [index, setIndex] = useState(0)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+  const suppressOpenUntilRef = useRef(0)
 
   const ordered = [...images].sort(
     (a, b) => Number(b.is_cover) - Number(a.is_cover) || a.sort_order - b.sort_order,
@@ -49,6 +70,23 @@ export function PropertyGallery({ images, title, videoId }: PropertyGalleryProps
   const activeIndex = Math.min(index, slides.length - 1)
   const active = slides[activeIndex]
   const safeTitle = title?.trim() || 'Property'
+  const activeImageUrl = active.kind === 'image' ? urls[active.image.storage_path] : null
+
+  const lightboxPhotos: LightboxPhoto[] = ordered.flatMap((image, imageIndex) => {
+    const src = urls[image.storage_path]
+    if (!src) return []
+    return [
+      {
+        src,
+        alt: imageAlt(image, title),
+        slideIndex: imageIndex + photoOffset,
+      },
+    ]
+  })
+  const lightboxIndex =
+    lightboxOpen && active.kind === 'image'
+      ? lightboxPhotos.findIndex((photo) => photo.slideIndex === activeIndex)
+      : -1
 
   const show = (nextIndex: number) => {
     setIndex((nextIndex + slides.length) % slides.length)
@@ -65,6 +103,25 @@ export function PropertyGallery({ images, title, videoId }: PropertyGalleryProps
     }
   }
 
+  const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (active.kind !== 'image' || slides.length < 2) return
+    const touch = event.touches[0]
+    if (touch) touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  const onTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current
+    touchStartRef.current = null
+    if (!start || active.kind !== 'image' || slides.length < 2) return
+    const touch = event.changedTouches[0]
+    if (!touch) return
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    suppressOpenUntilRef.current = Date.now() + 350
+    show(dx < 0 ? activeIndex + 1 : activeIndex - 1)
+  }
+
   return (
     <div
       role="region"
@@ -73,7 +130,15 @@ export function PropertyGallery({ images, title, videoId }: PropertyGalleryProps
       onKeyDown={onKeyDown}
       className="space-y-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
     >
-      <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-slate-100">
+      <div
+        className="relative aspect-[4/3] overflow-hidden rounded-lg bg-slate-100"
+        style={{ touchAction: active.kind === 'image' ? 'pan-y' : undefined }}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={() => {
+          touchStartRef.current = null
+        }}
+      >
         <div className="image-fade-in absolute inset-0">
           {slides.map((slide, slideIndex) => {
             const isActive = slideIndex === activeIndex
@@ -116,10 +181,29 @@ export function PropertyGallery({ images, title, videoId }: PropertyGalleryProps
               />
             )
           })}
-          {active.kind === 'image' && !urls[active.image.storage_path] ? (
+          {active.kind === 'image' && !activeImageUrl ? (
             <div className="absolute inset-0 animate-pulse bg-slate-200" aria-hidden="true" />
           ) : null}
         </div>
+
+        {active.kind === 'image' && activeImageUrl ? (
+          <button
+            type="button"
+            onClick={() => {
+              if (Date.now() < suppressOpenUntilRef.current) return
+              setLightboxOpen(true)
+            }}
+            aria-label="Open photo full screen"
+            className="absolute inset-0 z-10 flex cursor-zoom-in items-start justify-end p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900"
+          >
+            <span
+              aria-hidden="true"
+              className="rounded-full bg-slate-900/70 p-1.5 text-white shadow-sm"
+            >
+              <ExpandIcon />
+            </span>
+          </button>
+        ) : null}
       </div>
 
       {slides.length > 1 ? (
@@ -128,15 +212,18 @@ export function PropertyGallery({ images, title, videoId }: PropertyGalleryProps
             type="button"
             onClick={() => show(activeIndex - 1)}
             aria-label="Previous slide"
-            className="motion-button rounded-full border border-slate-300 bg-white px-3 py-1.5 text-lg font-medium text-slate-900 shadow-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+            className="motion-button inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white text-xl font-medium text-slate-900 shadow-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
           >
             &lsaquo;
           </button>
+          <p aria-live="polite" aria-atomic="true" className="text-sm font-medium text-slate-600">
+            {activeIndex + 1} / {slides.length}
+          </p>
           <button
             type="button"
             onClick={() => show(activeIndex + 1)}
             aria-label="Next slide"
-            className="motion-button rounded-full border border-slate-300 bg-white px-3 py-1.5 text-lg font-medium text-slate-900 shadow-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+            className="motion-button inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white text-xl font-medium text-slate-900 shadow-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
           >
             &rsaquo;
           </button>
@@ -197,6 +284,18 @@ export function PropertyGallery({ images, title, videoId }: PropertyGalleryProps
             )
           })}
         </div>
+      ) : null}
+
+      {lightboxIndex >= 0 ? (
+        <PhotoLightbox
+          photos={lightboxPhotos}
+          index={lightboxIndex}
+          onIndexChange={(nextPhotoIndex) => {
+            const next = lightboxPhotos[nextPhotoIndex]
+            if (next) setIndex(next.slideIndex)
+          }}
+          onClose={() => setLightboxOpen(false)}
+        />
       ) : null}
     </div>
   )
