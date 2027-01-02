@@ -96,10 +96,9 @@ function setCities(cities: string[] = ['Cebu City', 'Makati']) {
 }
 
 function renderPage(initialEntry = '/properties') {
-  const router = createMemoryRouter(
-    [{ path: '/properties', element: <PublicListingPage /> }],
-    { initialEntries: [initialEntry] },
-  )
+  const router = createMemoryRouter([{ path: '/properties', element: <PublicListingPage /> }], {
+    initialEntries: [initialEntry],
+  })
   render(<RouterProvider router={router} />)
   return router
 }
@@ -278,6 +277,78 @@ describe('PublicListingPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses one, two and three column card grids and shaped loading skeletons', () => {
+    setPropertiesResult({ isPending: true })
+    renderPage()
+
+    const loadingGrid = Array.from(document.querySelectorAll('div')).find(
+      (element) =>
+        element.classList.contains('grid-cols-1') &&
+        element.classList.contains('sm:grid-cols-2') &&
+        element.classList.contains('lg:grid-cols-3'),
+    )
+    expect(loadingGrid).toBeTruthy()
+    expect(loadingGrid!.children).toHaveLength(12)
+    expect(
+      Array.from(loadingGrid!.children).every((child) =>
+        child.firstElementChild?.classList.contains('aspect-[4/3]'),
+      ),
+    ).toBe(true)
+
+    cleanup()
+    setPropertiesResult({ data: makeResult([makeProperty(), makeProperty({ id: 'p2' })]) })
+    renderPage()
+    const loadedGrid = Array.from(document.querySelectorAll('div')).find(
+      (element) =>
+        element.classList.contains('grid-cols-1') &&
+        element.classList.contains('sm:grid-cols-2') &&
+        element.classList.contains('lg:grid-cols-3'),
+    )
+    expect(loadedGrid).toBeTruthy()
+    expect(loadedGrid!.children).toHaveLength(2)
+  })
+
+  it('toggles the mobile filter panel with 44px controls and a Show results button', () => {
+    setPropertiesResult({ data: makeResult([makeProperty()]) })
+    renderPage()
+
+    const toggle = screen.getByRole('button', { name: 'Filters' })
+    expect(toggle.className).toContain('min-h-11')
+    expect(toggle.className).toContain('w-full')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    const form = screen.getByRole('form', { name: 'Property filters' })
+    expect(form.className).toContain('hidden')
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle.textContent).toBe('Hide filters')
+    expect(form.className).toContain('block')
+    expect(form.className).not.toContain('hidden')
+
+    const keyword = screen.getByLabelText('Keyword')
+    expect(keyword.className).toContain('min-h-11')
+    expect(keyword.className).toContain('text-base')
+    expect(screen.getByLabelText('Listing type').className).toContain('min-h-11')
+    expect(screen.getByLabelText('Min price').className).toContain('min-h-11')
+    expect(screen.getByLabelText('Featured only').closest('label')?.className).toContain('min-h-11')
+    expect(screen.getByRole('button', { name: 'Clear all' }).className).toContain('min-h-11')
+
+    const showResults = screen.getByRole('button', { name: 'Show results' })
+    expect(showResults.className).toContain('min-h-11')
+    fireEvent.click(showResults)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(form.className).toContain('hidden')
+  })
+
+  it('gives active filter chips a 44px remove target', () => {
+    setPropertiesResult({ data: makeResult([makeProperty()]) })
+    renderPage('/properties?city=Makati')
+
+    const remove = screen.getByRole('button', { name: 'Remove City: Makati' })
+    expect(remove.className).toContain('h-11')
+    expect(remove.className).toContain('w-11')
   })
 
   it('updates the URL and resets the page when a filter changes', () => {

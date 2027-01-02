@@ -4,9 +4,9 @@ import { facebookHref, mailtoHref, messengerHref, telHref, whatsappHref } from '
 import { useSignedImageUrl } from '@/features/properties/media/use-signed-image'
 
 const linkClass =
-  'motion-button inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+  'motion-button inline-flex min-h-11 items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const facebookLinkClass =
-  'motion-button inline-flex items-center justify-center gap-1.5 rounded-md border border-brand-facebook bg-brand-facebook px-3 py-2 text-center text-sm font-medium text-white hover:border-brand-facebook-dark hover:bg-brand-facebook-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+  'motion-button inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-brand-facebook bg-brand-facebook px-3 py-2 text-center text-sm font-medium text-white hover:border-brand-facebook-dark hover:bg-brand-facebook-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const detailLinkClass =
   'flex min-w-0 items-start gap-2 rounded-md text-sm text-slate-700 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
 const iconClass = 'mt-0.5 h-4 w-4 shrink-0'
@@ -83,8 +83,7 @@ export function AgentCard({
   const emailAddress = agent.email?.trim()
   const facebook = facebookHref(agent.facebook_url)
   const hasButtons = Boolean(whatsapp || messenger || facebook)
-  const photoSrc =
-    agent.photo_path && photoUrl && failedPhotoUrl !== photoUrl ? photoUrl : null
+  const photoSrc = agent.photo_path && photoUrl && failedPhotoUrl !== photoUrl ? photoUrl : null
 
   return (
     <section className="@container w-full min-w-0 max-w-2xl rounded-lg border border-slate-200 bg-white p-4">
@@ -170,5 +169,32 @@ export function AgentCard({
         ) : null}
       </div>
     </section>
+  )
+}
+
+export function AgentCardSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="@container w-full min-w-0 max-w-2xl rounded-lg border border-slate-200 bg-white p-4"
+    >
+      <div className="h-5 w-24 animate-pulse rounded bg-slate-200" />
+      <div className="mt-3 grid gap-4 @md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @md:items-center">
+        <div className="flex items-center gap-3">
+          <div className="h-16 w-16 animate-pulse rounded-full bg-slate-200 @md:h-20 @md:w-20" />
+          <div className="h-5 w-32 animate-pulse rounded bg-slate-200" />
+        </div>
+        <div className="space-y-3 @md:space-y-2">
+          <div className="space-y-2">
+            <div className="h-5 w-32 animate-pulse rounded bg-slate-200" />
+            <div className="h-5 w-40 max-w-full animate-pulse rounded bg-slate-200" />
+          </div>
+          <div className="grid grid-cols-2 gap-2 @md:grid-cols-1">
+            <div className="h-11 animate-pulse rounded-md bg-slate-200" />
+            <div className="h-11 animate-pulse rounded-md bg-slate-200" />
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }

@@ -15,11 +15,7 @@ vi.mock('./api', () => ({
 
 import { getPublicImageUrl } from '@/features/properties/media/api'
 import { usePublicAgentContact, usePublicHomeListings } from './api'
-import type {
-  PublicAgentContact,
-  PublicHomeListings,
-  PublicPropertyListResult,
-} from './api'
+import type { PublicAgentContact, PublicHomeListings, PublicPropertyListResult } from './api'
 import { PublicHomePage } from './public-home-page'
 
 type PropertyRow = PublicPropertyListResult['items'][number]
@@ -142,11 +138,16 @@ describe('PublicHomePage', () => {
       screen.getByText('Find properties for sale and rent across the Philippines.'),
     ).toBeTruthy()
 
-    fireEvent.change(screen.getByLabelText('Keyword'), { target: { value: '  Makati ' } })
+    const keyword = screen.getByLabelText('Keyword')
+    expect(keyword.className).toContain('min-h-11')
+    expect(keyword.className).toContain('text-base')
+    expect(screen.getByLabelText('Listing type').className).toContain('min-h-11')
+    fireEvent.change(keyword, { target: { value: '  Makati ' } })
     fireEvent.change(screen.getByLabelText('Listing type'), { target: { value: 'rent' } })
     fireEvent.change(screen.getByLabelText('Property type'), { target: { value: 'condo' } })
     const searchButton = screen.getByRole('button', { name: 'Search properties' })
     expect(searchButton.className).toContain('motion-button')
+    expect(searchButton.className).toContain('min-h-11')
     fireEvent.click(searchButton)
 
     expect(router.state.location.pathname).toBe('/properties')
@@ -229,12 +230,34 @@ describe('PublicHomePage', () => {
     expect(screen.getByText('Latest Home')).toBeTruthy()
   })
 
-  it('shows skeletons while listings load', () => {
+  it('shows card-shaped skeletons in the responsive grid while listings load', () => {
     setListings({ isPending: true })
     renderPage()
 
     expect(screen.getByText('Loading properties…')).toBeTruthy()
-    expect(document.querySelectorAll('.animate-pulse').length).toBeGreaterThanOrEqual(3)
+    const grid = Array.from(document.querySelectorAll('div')).find(
+      (element) =>
+        element.classList.contains('grid-cols-1') &&
+        element.classList.contains('sm:grid-cols-2') &&
+        element.classList.contains('lg:grid-cols-3'),
+    )
+    expect(grid).toBeTruthy()
+    expect(grid!.children).toHaveLength(3)
+    expect(
+      Array.from(grid!.children).every((child) =>
+        child.firstElementChild?.classList.contains('aspect-[4/3]'),
+      ),
+    ).toBe(true)
+    expect(document.querySelectorAll('.animate-pulse').length).toBeGreaterThanOrEqual(12)
+  })
+
+  it('shows a shaped agent skeleton while contact details load', () => {
+    setAgent(undefined, { isPending: true })
+    renderPage()
+
+    expect(screen.getByText('Loading contact details…')).toBeTruthy()
+    expect(document.querySelector('.rounded-full.animate-pulse')).toBeTruthy()
+    expect(document.querySelectorAll('.h-11.animate-pulse').length).toBeGreaterThanOrEqual(2)
   })
 
   it('shows a friendly listings error and retries', () => {
@@ -363,8 +386,7 @@ describe('PublicHomePage', () => {
   })
 
   it('lets long email addresses wrap on mobile', () => {
-    const longEmail =
-      'a.very.long.agent.email.address.for.mobile.wrapping@example.test'
+    const longEmail = 'a.very.long.agent.email.address.for.mobile.wrapping@example.test'
     setAgent(makeAgent({ email: longEmail }))
     renderPage()
 

@@ -12,7 +12,7 @@ import {
 import { TurnstileWidget } from './turnstile'
 
 const inputClass =
-  'mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
+  'mt-1 min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 shadow-sm focus:border-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 sm:text-sm'
 const labelClass = 'block text-sm font-medium text-slate-700'
 const errorClass = 'mt-1 text-sm text-red-600'
 
@@ -169,17 +169,17 @@ export function InquiryForm({ propertyId, agentId, title }: InquiryFormProps) {
         </div>
 
         <div>
-          <div className="flex items-start gap-2">
+          <div className="flex min-h-11 items-start gap-2">
             <input
               type="checkbox"
               id="inquiry-consent"
               required
               aria-invalid={errors.consent ? true : undefined}
               aria-describedby={errors.consent ? 'inquiry-consent-error' : undefined}
-              className="mt-1 h-4 w-4 rounded border border-slate-500 bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+              className="mt-1 h-5 w-5 shrink-0 rounded border border-slate-500 bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
               {...register('consent')}
             />
-            <label htmlFor="inquiry-consent" className="text-sm text-slate-700">
+            <label htmlFor="inquiry-consent" className="py-1.5 text-sm text-slate-700">
               I agree that my details will be shared with the listing agent to respond to my
               inquiry.{' '}
               <a
@@ -242,7 +242,7 @@ export function InquiryForm({ propertyId, agentId, title }: InquiryFormProps) {
         <button
           type="submit"
           disabled={pending || isSubmitting}
-          className="motion-button w-full rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+          className="motion-button inline-flex min-h-11 w-full items-center justify-center rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
         >
           {pending || isSubmitting ? 'Sending…' : 'Send inquiry'}
         </button>

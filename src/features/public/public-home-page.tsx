@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AgentCard } from './agent-card'
+import { AgentCard, AgentCardSkeleton } from './agent-card'
 import { usePublicAgentContact, usePublicHomeListings } from './api'
 import { HOME_LISTING_LIMIT } from './constants'
 import {
@@ -26,9 +26,9 @@ const HOME_VALUE_LINE = 'Find properties for sale and rent across the Philippine
 
 const focusClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
-const fieldClass = `w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm ${focusClass}`
+const fieldClass = `min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 shadow-sm sm:text-sm ${focusClass}`
 const labelClass = 'block text-sm font-medium text-slate-700'
-const primaryButton = `motion-button inline-flex items-center justify-center rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
+const primaryButton = `motion-button inline-flex min-h-11 items-center justify-center rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
 
 function HomeSearchForm() {
   const navigate = useNavigate()
@@ -48,10 +48,7 @@ function HomeSearchForm() {
     if (pickedPropertyType) filters.property_type = pickedPropertyType
 
     const params = serializeListingParams(
-      changeListingParams(
-        { filters: {}, sort: DEFAULT_LISTING_SORT, page: 1 },
-        { filters },
-      ),
+      changeListingParams({ filters: {}, sort: DEFAULT_LISTING_SORT, page: 1 }, { filters }),
     )
     const search = params.toString()
     navigate(search ? `/properties?${search}` : '/properties')
@@ -136,10 +133,7 @@ function HomeListings() {
   return (
     <section aria-labelledby="home-listings-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2
-          id="home-listings-heading"
-          className="text-xl font-semibold text-slate-900 sm:text-2xl"
-        >
+        <h2 id="home-listings-heading" className="text-xl font-semibold text-slate-900 sm:text-2xl">
           {heading}
         </h2>
         <Link
@@ -168,7 +162,7 @@ function HomeListings() {
           <p role="status" className="sr-only">
             Loading properties…
           </p>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: HOME_LISTING_LIMIT }, (_, index) => (
               <PropertyCardSkeleton key={index} />
             ))}
@@ -179,7 +173,7 @@ function HomeListings() {
           <p className="text-slate-700">No properties are listed right now.</p>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {data.items.map((property, index) => (
             <PropertyCard key={property.id ?? property.slug ?? index} property={property} />
           ))}
@@ -194,10 +188,7 @@ function HomeContact() {
   const agent = agentQuery.data
 
   return (
-    <section
-      aria-labelledby="home-contact-heading"
-      className="mx-auto w-full max-w-2xl space-y-3"
-    >
+    <section aria-labelledby="home-contact-heading" className="mx-auto w-full max-w-2xl space-y-3">
       <h2
         id="home-contact-heading"
         className="text-center text-xl font-semibold text-slate-900 sm:text-2xl"
@@ -219,24 +210,11 @@ function HomeContact() {
           </button>
         </div>
       ) : agentQuery.isPending ? (
-        <div
-          aria-busy="true"
-          className="rounded-lg border border-slate-200 bg-white p-4"
-        >
+        <div aria-busy="true">
           <p role="status" className="sr-only">
             Loading contact details…
           </p>
-          <div className="flex items-center gap-3">
-            <div
-              aria-hidden="true"
-              className="h-16 w-16 animate-pulse rounded-full bg-slate-200"
-            />
-            <div aria-hidden="true" className="h-5 w-40 animate-pulse rounded bg-slate-200" />
-          </div>
-          <div aria-hidden="true" className="mt-4 grid grid-cols-2 gap-2">
-            <div className="h-9 animate-pulse rounded bg-slate-200" />
-            <div className="h-9 animate-pulse rounded bg-slate-200" />
-          </div>
+          <AgentCardSkeleton />
         </div>
       ) : agent ? (
         <AgentCard agent={agent} title="Agent" />
@@ -247,10 +225,7 @@ function HomeContact() {
       )}
 
       <p className="text-center text-sm text-slate-600">
-        <Link
-          to="/privacy"
-          className={`rounded-md underline hover:text-slate-900 ${focusClass}`}
-        >
+        <Link to="/privacy" className={`rounded-md underline hover:text-slate-900 ${focusClass}`}>
           Privacy Notice
         </Link>
       </p>

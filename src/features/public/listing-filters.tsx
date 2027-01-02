@@ -23,9 +23,10 @@ import type { ListingFilters, ListingParams } from './url-state'
 
 const focusClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
-const fieldClass = `w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm ${focusClass}`
+const fieldClass = `min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 shadow-sm sm:text-sm ${focusClass}`
 const labelClass = 'block text-sm font-medium text-slate-700'
-const buttonClass = `motion-button inline-flex items-center justify-center rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
+const buttonClass = `motion-button inline-flex min-h-11 items-center justify-center rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
+const primaryButtonClass = `motion-button inline-flex min-h-11 items-center justify-center rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker ${focusClass}`
 
 const MINIMUM_OPTIONS = [1, 2, 3, 4, 5] as const
 const SORTS: PublicPropertySort[] = ['newest', 'price_asc', 'price_desc']
@@ -44,6 +45,7 @@ type FilterPanelProps = {
   onClearAll: () => void
   cities: string[]
   canClear: boolean
+  onClose?: () => void
   className?: string
 }
 
@@ -56,6 +58,7 @@ export function ListingFilterPanel({
   onClearAll,
   cities,
   canClear,
+  onClose,
   className = '',
 }: FilterPanelProps) {
   const selectedCity = state.filters.city
@@ -95,7 +98,9 @@ export function ListingFilterPanel({
         <select
           id="filter-listing-type"
           value={state.filters.listing_type ?? ''}
-          onChange={(event) => onFilterChange({ listing_type: pickListingType(event.target.value) })}
+          onChange={(event) =>
+            onFilterChange({ listing_type: pickListingType(event.target.value) })
+          }
           className={fieldClass}
         >
           <option value="">Any</option>
@@ -159,9 +164,7 @@ export function ListingFilterPanel({
             step="any"
             inputMode="decimal"
             value={state.filters.min_price ?? ''}
-            onChange={(event) =>
-              onFilterChange({ min_price: numberInput(event.target.value) })
-            }
+            onChange={(event) => onFilterChange({ min_price: numberInput(event.target.value) })}
             placeholder="0"
             className={fieldClass}
           />
@@ -177,9 +180,7 @@ export function ListingFilterPanel({
             step="any"
             inputMode="decimal"
             value={state.filters.max_price ?? ''}
-            onChange={(event) =>
-              onFilterChange({ max_price: numberInput(event.target.value) })
-            }
+            onChange={(event) => onFilterChange({ max_price: numberInput(event.target.value) })}
             placeholder="Any"
             className={fieldClass}
           />
@@ -273,7 +274,10 @@ export function ListingFilterPanel({
         </select>
       </div>
 
-      <label htmlFor="filter-featured" className="flex items-center gap-2 text-sm font-medium text-slate-700">
+      <label
+        htmlFor="filter-featured"
+        className="flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700"
+      >
         <input
           id="filter-featured"
           type="checkbox"
@@ -281,7 +285,7 @@ export function ListingFilterPanel({
           onChange={(event) =>
             onFilterChange({ is_featured: event.target.checked ? true : undefined })
           }
-          className={`h-4 w-4 rounded border-slate-300 text-slate-900 ${focusClass}`}
+          className={`h-5 w-5 rounded border-slate-300 text-slate-900 ${focusClass}`}
         />
         Featured only
       </label>
@@ -304,9 +308,24 @@ export function ListingFilterPanel({
         </select>
       </div>
 
-      <button type="button" onClick={onClearAll} disabled={!canClear} className={`w-full ${buttonClass}`}>
+      <button
+        type="button"
+        onClick={onClearAll}
+        disabled={!canClear}
+        className={`w-full ${buttonClass}`}
+      >
         Clear all
       </button>
+
+      {onClose ? (
+        <button
+          type="button"
+          onClick={onClose}
+          className={`w-full lg:hidden ${primaryButtonClass}`}
+        >
+          Show results
+        </button>
+      ) : null}
     </form>
   )
 }
@@ -404,14 +423,14 @@ export function ActiveFilterChips({
       {chips.map((chip) => (
         <span
           key={chip.key}
-          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-slate-300 bg-white py-1 pl-3 pr-1 text-sm text-slate-700"
+          className="inline-flex max-w-full min-w-0 items-center rounded-full border border-slate-300 bg-white pl-3 text-sm text-slate-700"
         >
           <span className="break-all">{chip.label}</span>
           <button
             type="button"
             onClick={() => onRemove(chip.patch)}
             aria-label={`Remove ${chip.label}`}
-            className={`motion-button shrink-0 rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${focusClass}`}
+            className={`motion-button inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${focusClass}`}
           >
             <span aria-hidden="true">×</span>
           </button>

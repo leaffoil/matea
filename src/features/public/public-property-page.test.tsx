@@ -164,6 +164,17 @@ describe('PublicPropertyPage', () => {
     expect(document.title).toBe('Listing not available | Matea')
   })
 
+  it('shows a shaped detail skeleton while the listing loads', () => {
+    setProperty(null, { isPending: true })
+    renderPage()
+
+    expect(screen.getByRole('status').textContent).toBe('Loading listing…')
+    const main = screen.getByRole('main')
+    expect(main.querySelector('.aspect-\\[4\\/3\\]')).toBeTruthy()
+    expect(main.querySelector('aside')).toBeTruthy()
+    expect(main.querySelectorAll('.animate-pulse').length).toBeGreaterThan(20)
+  })
+
   it('shows the shared header logo on a property detail page', () => {
     renderPage()
 
@@ -214,6 +225,7 @@ describe('PublicPropertyPage', () => {
     expect(iframe?.getAttribute('loading')).toBe('lazy')
 
     expect(screen.getByText('Agent Smith')).toBeTruthy()
+    expect(screen.getByLabelText('Name').className).toContain('min-h-11')
     expect(screen.getByRole('link', { name: '09171234567' }).getAttribute('href')).toBe(
       'tel:+639171234567',
     )

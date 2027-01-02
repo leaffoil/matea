@@ -16,8 +16,8 @@ import {
 
 const focusClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2'
-const primaryButton = `motion-button inline-flex items-center justify-center rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
-const secondaryButton = `motion-button inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusClass}`
+const primaryButton = `motion-button inline-flex min-h-11 items-center justify-center rounded-md bg-brand-green-dark px-4 py-2 text-sm font-medium text-white hover:bg-brand-green-darker disabled:cursor-not-allowed disabled:opacity-60 ${focusClass}`
+const secondaryButton = `motion-button inline-flex min-h-11 items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 ${focusClass}`
 
 export function PublicListingPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -49,9 +49,7 @@ export function PublicListingPage() {
 
   const clearFilters = () => {
     setKeyword('')
-    setSearchParams(
-      serializeListingParams({ filters: {}, sort: DEFAULT_LISTING_SORT, page: 1 }),
-    )
+    setSearchParams(serializeListingParams({ filters: {}, sort: DEFAULT_LISTING_SORT, page: 1 }))
   }
 
   useEffect(() => {
@@ -67,7 +65,9 @@ export function PublicListingPage() {
   }, [keyword, state.filters.q, setSearchParams])
 
   useEffect(() => {
-    document.title = state.filters.city ? `Properties in ${state.filters.city} | Matea` : 'Properties | Matea'
+    document.title = state.filters.city
+      ? `Properties in ${state.filters.city} | Matea`
+      : 'Properties | Matea'
   }, [state.filters.city])
 
   function goToPage(nextPage: number) {
@@ -77,8 +77,7 @@ export function PublicListingPage() {
 
   const data = properties.data
   const activeFilterCount = Object.keys(state.filters).length
-  const hasChanges =
-    activeFilterCount > 0 || state.sort !== DEFAULT_LISTING_SORT || state.page > 1
+  const hasChanges = activeFilterCount > 0 || state.sort !== DEFAULT_LISTING_SORT || state.page > 1
   const currentPage = data?.page ?? state.page
   const totalPages = data ? data.totalPages : 0
   const isPageOutOfRange = Boolean(
@@ -91,16 +90,14 @@ export function PublicListingPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold text-slate-900">Properties</h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Browse active listings for sale and rent.
-            </p>
+            <p className="mt-1 text-sm text-slate-600">Browse active listings for sale and rent.</p>
           </div>
           <button
             type="button"
             onClick={() => setFiltersOpen((open) => !open)}
             aria-expanded={filtersOpen}
             aria-controls="listing-filters"
-            className={`${secondaryButton} lg:hidden`}
+            className={`${secondaryButton} w-full sm:w-auto lg:hidden`}
           >
             {filtersOpen ? 'Hide filters' : 'Filters'}
             {activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
@@ -117,6 +114,7 @@ export function PublicListingPage() {
             onClearAll={clearFilters}
             cities={cities}
             canClear={hasChanges}
+            onClose={() => setFiltersOpen(false)}
             className={`${filtersOpen ? 'block' : 'hidden'} lg:sticky lg:top-6 lg:block lg:self-start`}
           />
 
@@ -126,10 +124,7 @@ export function PublicListingPage() {
               onRemove={(patch) => applyChange({ filters: patch })}
             />
 
-            <div
-              className="space-y-4"
-              aria-busy={properties.isFetching ? true : undefined}
-            >
+            <div className="space-y-4" aria-busy={properties.isFetching ? true : undefined}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p aria-live="polite" className="text-sm font-medium text-slate-700">
                   {data
@@ -162,8 +157,8 @@ export function PublicListingPage() {
                   </button>
                 </div>
               ) : !data ? (
-                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                  {Array.from({ length: 6 }, (_, index) => (
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  {Array.from({ length: DEFAULT_PAGE_SIZE }, (_, index) => (
                     <PropertyCardSkeleton key={index} />
                   ))}
                 </div>
@@ -194,12 +189,9 @@ export function PublicListingPage() {
                   )}
                 </div>
               ) : (
-                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   {data.items.map((property, index) => (
-                    <PropertyCard
-                      key={property.id ?? property.slug ?? index}
-                      property={property}
-                    />
+                    <PropertyCard key={property.id ?? property.slug ?? index} property={property} />
                   ))}
                 </div>
               )}
@@ -218,23 +210,21 @@ export function PublicListingPage() {
                 >
                   Previous
                 </button>
-                {Array.from({ length: totalPages }, (_, index) => index + 1).map(
-                  (pageNumber) => (
-                    <button
-                      key={pageNumber}
-                      type="button"
-                      onClick={() => goToPage(pageNumber)}
-                      aria-current={pageNumber === currentPage ? 'page' : undefined}
-                      className={`motion-button rounded-md border px-3 py-2 text-sm font-medium ${
-                        pageNumber === currentPage
-                          ? 'border-slate-900 bg-slate-900 text-white'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                      } ${focusClass}`}
-                    >
-                      {pageNumber}
-                    </button>
-                  ),
-                )}
+                {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
+                  <button
+                    key={pageNumber}
+                    type="button"
+                    onClick={() => goToPage(pageNumber)}
+                    aria-current={pageNumber === currentPage ? 'page' : undefined}
+                    className={`motion-button inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border px-3 py-2 text-sm font-medium ${
+                      pageNumber === currentPage
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                    } ${focusClass}`}
+                  >
+                    {pageNumber}
+                  </button>
+                ))}
                 <button
                   type="button"
                   onClick={() => goToPage(currentPage + 1)}
